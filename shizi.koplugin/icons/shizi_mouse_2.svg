@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64">
+  <!-- Thin curly mouse tail hopped higher -->
+  <path fill="#444444" d="M 30 43 C 18 44, 10 38, 9 30 C 8 23, 14 19, 19 22 C 21 23, 20 26, 18 26 C 15 26, 13 28, 13 31 C 14 37, 21 40, 30 40 Z"/>
+  <!-- Back round ear -->
+  <circle cx="52" cy="25" r="9" fill="#666666"/>
+  <!-- Plump mouse body hopped up slightly -->
+  <path fill="#444444" d="M 28 43 C 28 30, 44 26, 61 31 C 70 34, 79 38, 84 42 C 79 47, 68 49, 52 49 C 38 49, 28 48, 28 43 Z"/>
+  <!-- Prominent front round ear -->
+  <circle cx="58" cy="26" r="10" fill="#2b2b2b"/>
+  <circle cx="58" cy="26" r="5.5" fill="#f0f0f0"/>
+  <!-- Cute eye -->
+  <circle cx="71" cy="38" r="2.8" fill="#ffffff"/>
+  <circle cx="72" cy="38" r="1.4" fill="#111111"/>
+  <!-- Tiny round nose -->
+  <circle cx="84.5" cy="42" r="2.6" fill="#111111"/>
+  <!-- Thin whiskers -->
+  <path fill="#333333" d="M 81 43.8 L 92 42 L 92 43.2 L 81 44.8 Z"/>
+  <path fill="#333333" d="M 81 45.6 L 91 48.2 L 90.5 49.4 L 80.5 46.6 Z"/>
+  <!-- Scurrying feet (pose 2: tucked close) -->
+  <ellipse cx="44" cy="53" rx="5.4" ry="2.8" fill="#2b2b2b"/>
+  <ellipse cx="58" cy="53" rx="5.4" ry="2.8" fill="#2b2b2b"/>
+</svg>

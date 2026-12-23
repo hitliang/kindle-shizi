@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64">
+  <!-- Fluffy tail waving -->
+  <path fill="#111111" d="M 29 37 C 17 39, 8 33, 12 24 C 14 19, 20 19, 22 23 C 23 26, 18 27, 18 30 C 18 33, 24 33, 31 32 Z"/>
+  <!-- Arched pouncing body -->
+  <path fill="#111111" d="M 28 34 C 33 21, 54 20, 66 28 C 71 32, 71 42, 62 45 C 50 47, 34 46, 28 42 Z"/>
+  <!-- Back legs tucked forward -->
+  <path fill="#111111" d="M 33 41 L 41 58 C 42 60, 47 59, 46 56 L 39 42 Z"/>
+  <path fill="#555555" d="M 39 42 L 49 56 C 51 58, 55 56, 53 53 L 45 41 Z"/>
+  <!-- Front legs tucked -->
+  <path fill="#111111" d="M 61 40 L 58 58 C 58 60, 63 60, 64 57 L 67 40 Z"/>
+  <path fill="#555555" d="M 65 39 L 71 55 C 72 58, 76 56, 75 53 L 69 37 Z"/>
+  <!-- Pointy cat ears -->
+  <path fill="#111111" d="M 60 23 L 62 8 L 73 18 Z"/>
+  <path fill="#111111" d="M 72 18 L 81 9 L 83 23 Z"/>
+  <!-- Head -->
+  <ellipse cx="73" cy="25" rx="13" ry="11" fill="#111111"/>
+  <!-- Inner ear detail -->
+  <path fill="#ffffff" d="M 63 20 L 64 13 L 69 18 Z"/>
+  <!-- Expressive eye -->
+  <circle cx="78" cy="23" r="3.4" fill="#ffffff"/>
+  <circle cx="79.3" cy="23" r="1.7" fill="#111111"/>
+  <!-- Sleek whiskers -->
+  <path fill="#111111" d="M 84 26 L 95 24.2 L 95 25.6 L 84 27.2 Z"/>
+  <path fill="#111111" d="M 84 28.6 L 94.5 30.8 L 94 32.2 L 83.5 29.8 Z"/>
+  <!-- Slim tabby stripes along top of back -->
+  <path fill="#ffffff" d="M 42 23.2 L 45 22.8 L 47 30.5 L 44 30.8 Z"/>
+  <path fill="#ffffff" d="M 49 22.8 L 52 23.4 L 54 31 L 51 30.8 Z"/>
+</svg>

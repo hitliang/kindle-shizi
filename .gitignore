@@ -1,0 +1,15 @@
+# Personal learning progress & backups (never commit!)
+progress_backup/
+*.tsv
+*.tsv.bak
+*.flag
+
+# Python & test artifacts
+__pycache__/
+*.py[cod]
+tools/_test_*
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
