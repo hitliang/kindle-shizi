@@ -622,7 +622,7 @@ function ShiziPlugin:showWordList(mode, title, items)
                 left_text = string.format("%s (%s)   %s · %s", it.char, it.pinyin or "", it.words[1], it.words[2])
             else
                 local poly_tag = it.poly and " [多音]" or ""
-                left_text = string.format("%s    %s · %s%s", it.char, it.words[1], it.words[2], poly_tag)
+                left_text = string.format("%s (%s)   %s · %s%s", it.char, it.pinyin or "", it.words[1], it.words[2], poly_tag)
             end
             entries[#entries + 1] = {
                 text = left_text,
@@ -665,9 +665,8 @@ function ShiziPlugin:showWordActionDialog(mode, item, on_changed)
     local recs = self.records[mode]
     local rec = recs[item.id]
     local status_str = formatRecordStatus(rec, os.time())
-    local head = mode == "xiezi"
-        and string.format("%s [%s]（%s / %s）· %s", item.char, item.pinyin or "", item.words[1], item.words[2], status_str)
-        or string.format("%s（%s / %s）· %s", item.char, item.words[1], item.words[2], status_str)
+    local head = string.format("%s [%s]（%s / %s）· %s",
+        item.char, item.pinyin or "", item.words[1], item.words[2], status_str)
 
     local dialog
     local function close() UIManager:close(dialog) end
@@ -861,7 +860,7 @@ function ShiziPlugin:showSettingsDialog(mode)
         close()
         self:message(
             "【识字练习（460字）】\n"
-            .. "屏幕显示田字格大字与 2 个无拼音组词，认识点 ✓，不认识点 ✕。\n\n"
+            .. "先显示田字格大字与 2 个无拼音组词，小朋友先读，点「查看答案」核对正确拼音后再点 ✓ 认识 / ✕ 不认识。\n\n"
             .. "【写字练习（250字 · 纸笔配合）】\n"
             .. "先显示拼音与挖空组词，小朋友在纸上写完后点「查看答案」核对笔画，再点 ✓ 写对了 / ✕ 没写对。\n\n"
             .. "【艾宾浩斯记忆曲线】\n"

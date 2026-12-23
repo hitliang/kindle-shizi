@@ -1,8 +1,9 @@
 -- Full-screen e-ink flashcard practice screen for shizi.koplugin.
--- Layout:
---   Top:    TitleBar (unit name + live progress) + thin progress bar
---   Center: Left giant character box (optional 田字格 guide) + Right two pinyin-free words
---   Bottom: Two large unmistakable buttons: [ ✓ 认识 ] and [ ✕ 不认识 ]
+-- Two-step flow:
+--   Step 1 (Prompt): Left giant character in 田字格 (no pinyin!) + Right 2 pinyin-free words
+--                    Bottom: single large [ 查看答案 ] button
+--   Step 2 (Reveal): Giant standard tone-marked pinyin appears above the 田字格
+--                    Bottom: [ ✓ 认识 ] and [ ✕ 不认识 ]
 
 local Blitbuffer = require("ffi/blitbuffer")
 local ButtonDialog = require("ui/widget/buttondialog")
@@ -29,7 +30,7 @@ local time = require("ui/time")
 local Screen = Device.screen
 
 local FULL_REFRESH_EVERY = 10
-local TAP_DEBOUNCE = time.ms(250)
+local TAP_DEBOUNCE = time.ms(300)
 
 -- Helper: resolve a reliable Simplified Chinese font face at an exact target pixel height,
 -- creating at most 1-2 cached FreeType face entries (no per-pixel brute-force loop).
@@ -46,19 +47,6 @@ local function getFontName(preferred)
         end
     end
     return "cfont"
-end
-
-local function makeFittedFace(font_name, target_px, min_size, max_size)
-    local scale = Screen:scaleBySize(100) / 100
-    if scale <= 0 then scale = 1 end
-    local sz = math.floor(target_px / (scale * 1.18))
-    if min_size and sz < min_size then sz = min_size end
-    if max_size and sz > max_size then sz = max_size end
-    local face = Font:getFace(font_name, sz)
-    if not face then
-        face = Font:getFace("cfont", math.min(sz, 80))
-    end
-    return face, sz
 end
 
 -- Helper: build a TextWidget guaranteed to fit within max_w and max_h without truncation.
@@ -148,31 +136,44 @@ function BigActionButton:init()
     local inner_w = self.width - border * 2
     local inner_h = self.height - border * 2
 
-    local icon_size = math.min(math.floor(inner_h * 0.44), math.floor(inner_w * 0.24))
-    local icon_widget = ImageWidget:new{
-        file = self.icon_file,
-        width = icon_size,
-        height = icon_size,
-        is_icon = true,
-        alpha = true,
-    }
+    local content
+    if self.icon_file then
+        local icon_size = math.min(math.floor(inner_h * 0.44), math.floor(inner_w * 0.24))
+        local icon_widget = ImageWidget:new{
+            file = self.icon_file,
+            width = icon_size,
+            height = icon_size,
+            is_icon = true,
+            alpha = true,
+        }
 
-    local label_px = math.min(math.floor(inner_h * 0.36), math.floor(inner_w * 0.22))
-    local label_widget = makeFittedText(
-        self.label,
-        self.font_name,
-        label_px,
-        math.floor(inner_w * 0.56),
-        math.floor(inner_h * 0.65),
-        { bold = true, fgcolor = Blitbuffer.COLOR_BLACK }
-    )
+        local label_px = math.min(math.floor(inner_h * 0.36), math.floor(inner_w * 0.22))
+        local label_widget = makeFittedText(
+            self.label,
+            self.font_name,
+            label_px,
+            math.floor(inner_w * 0.56),
+            math.floor(inner_h * 0.65),
+            { bold = true, fgcolor = Blitbuffer.COLOR_BLACK }
+        )
 
-    local content = HorizontalGroup:new{
-        align = "center",
-        icon_widget,
-        HorizontalSpan:new{ width = Screen:scaleBySize(14) },
-        label_widget,
-    }
+        content = HorizontalGroup:new{
+            align = "center",
+            icon_widget,
+            HorizontalSpan:new{ width = Screen:scaleBySize(14) },
+            label_widget,
+        }
+    else
+        local label_px = math.min(math.floor(inner_h * 0.38), math.floor(inner_w * 0.16))
+        content = makeFittedText(
+            self.label,
+            self.font_name,
+            label_px,
+            math.floor(inner_w * 0.84),
+            math.floor(inner_h * 0.65),
+            { bold = true, fgcolor = Blitbuffer.COLOR_BLACK }
+        )
+    end
 
     self.frame = FrameContainer:new{
         bordersize = border,
@@ -222,6 +223,7 @@ local ShiziCardScreen = InputContainer:extend{
 function ShiziCardScreen:init()
     self.font_name = getFontName(self.prefs and self.prefs.font_name)
     self.show_grid = not (self.prefs and self.prefs.show_grid == false)
+    self.revealed = false
     self.cards_shown = 0
     self.last_tap_ts = 0
     self.screen_w = Screen:getWidth()
@@ -263,19 +265,40 @@ function ShiziCardScreen:buildCardStage(card, middle_h, content_w)
     local item = card.item
     local is_landscape = self.screen_w > self.screen_h
 
-    -- Subtle badge / lesson footer height
+    -- Reserve fixed pinyin header slot above 田字格 so revealing pinyin causes zero vertical shift
+    local pinyin_h = math.floor(Screen:scaleBySize(is_landscape and 48 or 60))
+    local pinyin_gap = math.floor(Screen:scaleBySize(12))
     local meta_h = math.floor(Screen:scaleBySize(36))
-    local avail_h = math.max(160, middle_h - meta_h - Screen:scaleBySize(24))
+    local avail_h = math.max(160, middle_h - pinyin_h - pinyin_gap - meta_h - Screen:scaleBySize(24))
 
     -- Left giant character tile + right two words column
     local gap_w = math.floor(content_w * 0.045)
-    local max_tile_w = math.floor(content_w * (is_landscape and 0.48 or 0.54))
-    local max_tile_h = math.floor(avail_h * (is_landscape and 0.86 or 0.72))
+    local max_tile_w = math.floor(content_w * (is_landscape and 0.46 or 0.52))
+    local max_tile_h = math.floor(avail_h * (is_landscape and 0.88 or 0.78))
     local tile_size = math.max(180, math.min(max_tile_w, max_tile_h))
     local words_col_w = math.max(160, content_w - tile_size - gap_w)
 
     local tile_border = math.max(2, Screen:scaleBySize(2.5))
     local tile_inner = tile_size - tile_border * 2
+
+    -- Pinyin header: blank before reveal, giant tone-marked pinyin after tapping 「查看答案」
+    local pinyin_slot
+    if self.revealed and item.pinyin and item.pinyin ~= "" then
+        local pinyin_widget = makeFittedText(
+            item.pinyin,
+            "cfont",
+            math.floor(pinyin_h * 0.82),
+            tile_size,
+            pinyin_h,
+            { bold = true, fgcolor = Blitbuffer.COLOR_BLACK }
+        )
+        pinyin_slot = CenterContainer:new{
+            dimen = Geom:new{ w = tile_size, h = pinyin_h },
+            pinyin_widget,
+        }
+    else
+        pinyin_slot = VerticalSpan:new{ width = pinyin_h }
+    end
 
     -- Giant character (fills ~74% of the 田字格 box)
     local char_widget = makeFittedText(
@@ -309,7 +332,14 @@ function ShiziCardScreen:buildCardStage(card, middle_h, content_w)
         tile_body,
     }
 
-    -- Two words stacked vertically beside the giant character (no pinyin!)
+    local left_col = VerticalGroup:new{
+        align = "center",
+        pinyin_slot,
+        VerticalSpan:new{ width = pinyin_gap },
+        char_tile,
+    }
+
+    -- Two words stacked vertically beside the giant character (always no pinyin)
     local word_gap = math.floor(tile_size * 0.10)
     local word_box_h = math.min(math.floor((tile_size - word_gap) * 0.44), math.floor(tile_size * 0.40))
     local word_border = math.max(1, Screen:scaleBySize(1.5))
@@ -328,7 +358,7 @@ function ShiziCardScreen:buildCardStage(card, middle_h, content_w)
         )
         return FrameContainer:new{
             bordersize = word_border,
-            color = Blitbuffer.COLOR_GRAY_9,
+            color = self.revealed and Blitbuffer.COLOR_GRAY_5 or Blitbuffer.COLOR_GRAY_9,
             background = Blitbuffer.COLOR_WHITE,
             radius = Screen:scaleBySize(12),
             padding = 0,
@@ -340,21 +370,25 @@ function ShiziCardScreen:buildCardStage(card, middle_h, content_w)
         }
     end
 
-    local words_group = CenterContainer:new{
-        dimen = Geom:new{ w = words_col_w, h = tile_size },
-        VerticalGroup:new{
-            align = "center",
-            buildWordPill(item.words[1]),
-            VerticalSpan:new{ width = word_gap },
-            buildWordPill(item.words[2]),
+    local right_col = VerticalGroup:new{
+        align = "center",
+        VerticalSpan:new{ width = pinyin_h + pinyin_gap },
+        CenterContainer:new{
+            dimen = Geom:new{ w = words_col_w, h = tile_size },
+            VerticalGroup:new{
+                align = "center",
+                buildWordPill(item.words[1]),
+                VerticalSpan:new{ width = word_gap },
+                buildWordPill(item.words[2]),
+            },
         },
     }
 
     local card_row = HorizontalGroup:new{
-        align = "center",
-        char_tile,
+        align = "top",
+        left_col,
         HorizontalSpan:new{ width = gap_w },
-        words_group,
+        right_col,
     }
 
     -- Quiet meta line below the card (lesson name + gentle retry/review badge, no pinyin!)
@@ -405,6 +439,11 @@ function ShiziCardScreen:buildCardStage(card, middle_h, content_w)
     local lesson_text = item.lesson or ""
     if item.poly then
         lesson_text = lesson_text .. "（多音字）"
+    end
+    if self.revealed then
+        lesson_text = (lesson_text ~= "" and (lesson_text .. "  ·  ") or "") .. "请核对拼音后选择认识或不认识"
+    else
+        lesson_text = (lesson_text ~= "" and (lesson_text .. "  ·  ") or "") .. "先自己读一读，再点「查看答案」"
     end
     meta_parts[#meta_parts + 1] = TextWidget:new{
         text = lesson_text,
@@ -463,12 +502,17 @@ function ShiziCardScreen:buildSummaryStage(middle_h, content_w)
     }
 
     if s.first_try_unknow > 0 then
-        local chars = {}
-        local limit = math.min(#s.missed_items, 18)
+        local parts = {}
+        local limit = math.min(#s.missed_items, 12)
         for i = 1, limit do
-            chars[#chars + 1] = s.missed_items[i].char
+            local it = s.missed_items[i]
+            if it.pinyin and it.pinyin ~= "" then
+                parts[#parts + 1] = string.format("%s(%s)", it.char, it.pinyin)
+            else
+                parts[#parts + 1] = it.char
+            end
         end
-        local missed_str = table.concat(chars, "  ")
+        local missed_str = table.concat(parts, "  ")
         if #s.missed_items > limit then
             missed_str = missed_str .. " ..."
         end
@@ -489,7 +533,7 @@ function ShiziCardScreen:buildSummaryStage(middle_h, content_w)
                 VerticalSpan:new{ width = Screen:scaleBySize(8) },
                 TextWidget:new{
                     text = missed_str,
-                    face = makeFittedFace(self.font_name, Screen:scaleBySize(34), 18, 34),
+                    face = Font:getFace("cfont", 22),
                     max_width = math.floor(content_w * 0.88),
                 },
             },
@@ -517,32 +561,45 @@ function ShiziCardScreen:buildBottomBar(content_w, bottom_h)
 
     local row
     if not is_finished then
-        local know_btn = BigActionButton:new{
-            width = btn_w,
-            height = btn_h,
-            icon_file = self:iconPath("shizi_check.svg"),
-            label = "认识",
-            font_name = self.font_name,
-            background = Blitbuffer.COLOR_GRAY_E,
-            border_color = Blitbuffer.COLOR_BLACK,
-            callback = function() self:handleAnswer(true) end,
-        }
-        local unknow_btn = BigActionButton:new{
-            width = btn_w,
-            height = btn_h,
-            icon_file = self:iconPath("shizi_cross.svg"),
-            label = "不认识",
-            font_name = self.font_name,
-            background = Blitbuffer.COLOR_WHITE,
-            border_color = Blitbuffer.COLOR_BLACK,
-            callback = function() self:handleAnswer(false) end,
-        }
-        row = HorizontalGroup:new{
-            align = "center",
-            know_btn,
-            HorizontalSpan:new{ width = btn_gap },
-            unknow_btn,
-        }
+        if not self.revealed then
+            row = BigActionButton:new{
+                width = math.floor(content_w * 0.72),
+                height = btn_h,
+                icon_file = nil,
+                label = "查看答案",
+                font_name = self.font_name,
+                background = Blitbuffer.COLOR_GRAY_E,
+                border_color = Blitbuffer.COLOR_BLACK,
+                callback = function() self:handleReveal() end,
+            }
+        else
+            local know_btn = BigActionButton:new{
+                width = btn_w,
+                height = btn_h,
+                icon_file = self:iconPath("shizi_check.svg"),
+                label = "认识",
+                font_name = self.font_name,
+                background = Blitbuffer.COLOR_GRAY_E,
+                border_color = Blitbuffer.COLOR_BLACK,
+                callback = function() self:handleAnswer(true) end,
+            }
+            local unknow_btn = BigActionButton:new{
+                width = btn_w,
+                height = btn_h,
+                icon_file = self:iconPath("shizi_cross.svg"),
+                label = "不认识",
+                font_name = self.font_name,
+                background = Blitbuffer.COLOR_WHITE,
+                border_color = Blitbuffer.COLOR_BLACK,
+                callback = function() self:handleAnswer(false) end,
+            }
+            row = HorizontalGroup:new{
+                align = "center",
+                know_btn,
+                HorizontalSpan:new{ width = btn_gap },
+                unknow_btn,
+            }
+        end
     else
         local s = self.session:summary()
         local done_btn = BigActionButton:new{
@@ -679,14 +736,31 @@ function ShiziCardScreen:onShow()
     return true
 end
 
-function ShiziCardScreen:handleAnswer(is_known)
+function ShiziCardScreen:_checkDebounce()
     local now_mono = time.now()
     if self.last_tap_ts ~= 0 and time.since(self.last_tap_ts) < TAP_DEBOUNCE then
-        return
+        return false
     end
     self.last_tap_ts = now_mono
+    return true
+end
 
-    if self.session:isFinished() then
+function ShiziCardScreen:handleReveal()
+    if not self:_checkDebounce() then
+        return
+    end
+    if self.session:isFinished() or self.revealed then
+        return
+    end
+    self.revealed = true
+    self:rebuild("ui")
+end
+
+function ShiziCardScreen:handleAnswer(is_known)
+    if not self:_checkDebounce() then
+        return
+    end
+    if self.session:isFinished() or not self.revealed then
         return
     end
 
@@ -695,6 +769,7 @@ function ShiziCardScreen:handleAnswer(is_known)
         self.on_save()
     end
 
+    self.revealed = false
     self.cards_shown = self.cards_shown + 1
     local refresh_mode = (self.cards_shown % FULL_REFRESH_EVERY == 0 or self.session:isFinished()) and "full" or "ui"
     self:rebuild(refresh_mode)
@@ -708,6 +783,7 @@ function ShiziCardScreen:handleUndo()
         if self.on_save then
             self.on_save()
         end
+        self.revealed = false
         self:rebuild("ui")
     end
 end

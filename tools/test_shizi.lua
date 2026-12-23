@@ -42,6 +42,7 @@ local seen_ids = {}
 for _, it in ipairs(all_shizi) do
     assert_true(not seen_ids[it.id], "unique shizi id " .. tostring(it.id))
     seen_ids[it.id] = true
+    assert_true(type(it.pinyin) == "string" and #it.pinyin > 0, "shizi has pinyin for " .. it.char)
     assert_eq(#it.words, 2, "shizi 2 words")
     assert_true(it.words[1]:find(it.char, 1, true) ~= nil, "shizi w1 contains char")
     assert_true(it.words[2]:find(it.char, 1, true) ~= nil, "shizi w2 contains char")
@@ -465,14 +466,41 @@ assert_true(#dirty_calls > before_d, "close triggered refresh")
 plugin.unit_menu:onClose()
 assert_eq(plugin.unit_menu, nil, "returned from xiezi unit menu to home screen")
 
--- 4c. Enter 识字练习 -> Unit 1 -> verify still works cleanly and stays isolated!
+-- 4c. Enter 识字练习 -> Unit 1 -> verify two-step reveal-pinyin flow & isolation!
 plugin:showUnitMenu("shizi")
 assert_eq(plugin.active_mode, "shizi", "switched to shizi unit menu")
 plugin:onUnitTap("shizi", 1)
 assert_true(plugin.card_screen ~= nil, "shizi card screen opened")
+assert_eq(plugin.card_screen.revealed, false, "shizi starts unrevealed (no pinyin)")
+plugin.card_screen:paintTo(mock_bb, 0, 0)
+-- Grading before revealing must be ignored
 fake_mono_ms = fake_mono_ms + 400
 plugin.card_screen:handleAnswer(true)
+assert_eq(plugin.card_screen.session.answered_steps, 0, "shizi cannot grade before reveal")
+-- Reveal answer (shows correct pinyin)
+fake_mono_ms = fake_mono_ms + 400
+plugin.card_screen:handleReveal()
+assert_eq(plugin.card_screen.revealed, true, "shizi revealed after tapping 查看答案")
+plugin.card_screen:paintTo(mock_bb, 0, 0)
+-- Rapid post-reveal tap (<300ms) debounced
+fake_mono_ms = fake_mono_ms + 80
+plugin.card_screen:handleAnswer(true)
+assert_eq(plugin.card_screen.session.answered_steps, 0, "shizi rapid post-reveal tap debounced")
+-- Grade ✓ 认识 -> advances and resets revealed=false
+fake_mono_ms = fake_mono_ms + 400
+plugin.card_screen:handleAnswer(true)
+assert_eq(plugin.card_screen.session.answered_steps, 1, "shizi graded 1st card")
+assert_eq(plugin.card_screen.revealed, false, "shizi next card starts hidden again")
 assert_true(next(plugin.records.shizi) ~= nil, "shizi records saved independently")
+-- Undo resets revealed=false
+plugin.card_screen:handleUndo()
+assert_eq(plugin.card_screen.session.answered_steps, 0, "shizi undo worked")
+assert_eq(plugin.card_screen.revealed, false, "shizi undo resets revealed=false")
+-- Re-grade cleanly
+fake_mono_ms = fake_mono_ms + 400
+plugin.card_screen:handleReveal()
+fake_mono_ms = fake_mono_ms + 400
+plugin.card_screen:handleAnswer(true)
 plugin.card_screen:closeScreen()
 plugin.unit_menu:onClose()
 -- Test frontlight control in settings
