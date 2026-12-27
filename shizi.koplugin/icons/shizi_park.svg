@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="320" viewBox="0 0 440 320">
+  <g stroke="#151515" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="#fff">
+    <g fill="#fafafa" stroke="#888" stroke-width="3">
+    <path d="M23 77Q10 64 30 57Q27 37 47 40Q60 13 78 43Q105 39 101 58Q130 62 113 77Z"/>
+    <path d="M313 96Q295 80 323 72Q328 44 350 60Q371 29 385 63Q410 60 409 78Q429 81 417 96Z"/>
+    </g><g stroke-width="4" stroke="#444"><circle cx="277" cy="52" r="22" fill="#eee"/><path d="M277 12V20M277 83V92M237 52H246M309 52H317M248 23L254 30M300 74L307 81M248 81L255 74M299 30L306 23"/></g>
+    <path d="M145 74Q155 67 162 81Q168 67 180 74M180 34Q190 27 196 41Q202 26 215 31" stroke-width="4" stroke="#555" fill="none"/><path d="M8 234Q100 118 244 202Q352 138 431 221L431 247H8Z" fill="#eee" stroke="#999" stroke-width="3"/>
+    <ellipse cx="220" cy="257" rx="216" ry="43" stroke="none" fill="#eee"/>
+    <path d="M11 247H83M388 247H429M58 294H111M322 289H397M62 219L55 208M66 218L73 201M72 218L86 214M373 207L368 193M380 206L388 186M387 207L400 202" fill="none" stroke="#777" stroke-width="4"/><path d="M9 181H431M9 199H431" stroke-width="5" stroke="#aaa"/>
+    <g stroke-width="3" stroke="#aaa"><path d="M20 219v-54l9 -11l9 11v54Z"/><path d="M78 219v-54l9 -11l9 11v54Z"/><path d="M136 219v-54l9 -11l9 11v54Z"/><path d="M194 219v-54l9 -11l9 11v54Z"/><path d="M252 219v-54l9 -11l9 11v54Z"/><path d="M310 219v-54l9 -11l9 11v54Z"/><path d="M368 219v-54l9 -11l9 11v54Z"/><path d="M414 219v-54l9 -11l9 11v54Z"/></g><ellipse cx="76" cy="269" rx="69" ry="13" fill="#d8d8d8" stroke="none"/>
+    <ellipse cx="220" cy="269" rx="69" ry="13" fill="#d8d8d8" stroke="none"/>
+    <ellipse cx="364" cy="269" rx="69" ry="13" fill="#d8d8d8" stroke="none"/>
+  </g>
+</svg>

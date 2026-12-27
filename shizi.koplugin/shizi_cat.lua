@@ -10,9 +10,19 @@ local NAP_STEP = 30 -- seconds to recover ten points, even outside the plugin
 -- The next skill's threshold is also the next level's starting XP.
 Cat.skills = {
     { xp = 10, action = "butterfly", label = "追蝴蝶", prompt = "快点蝴蝶，帮我捉住它！", reply = "它停在我的鼻尖上啦！" },
-    { xp = 40, action = "hide", label = "躲猫猫", prompt = "我藏好啦！点纸箱找找我。", reply = "喵！被你发现啦！" },
+    { xp = 40, action = "hide", label = "躲猫猫", prompt = "我藏好啦！猜猜我在哪儿？", reply = "喵！被你发现啦！" },
     { xp = 100, action = "flower", label = "送花", prompt = "送你一朵花，点花朵收下吧！", reply = "花开啦！谢谢你陪我长大。" },
     { xp = 200, action = "magic", label = "变魔术", prompt = "点一下魔术帽，猜猜里面有谁？", reply = "变！一只小白兔！" },
+    { xp = 260, action = "bubbles", label = "戳泡泡", prompt = "来，把三个泡泡都戳破！", reply = "噗噗噗，泡泡变成小星星啦！" },
+    { xp = 340, action = "kite", label = "放风筝", prompt = "点点风筝，让它飞起来！", reply = "风筝飞得比云还高！" },
+    { xp = 440, action = "drum", label = "敲小鼓", prompt = "跟我一起敲三下小鼓吧！", reply = "咚咚锵！配合得真好！" },
+    { xp = 560, action = "garden", label = "种花", prompt = "点花盆，和我一起种颗种子。", reply = "你看，我们的花开啦！" },
+    { xp = 700, action = "plane", label = "纸飞机", prompt = "点纸飞机，把它送上天！", reply = "绕了一圈，飞回我的爪子啦！" },
+    { xp = 880, action = "stars", label = "摘星星", prompt = "星星躲哪儿了？点亮三颗吧！", reply = "送你一顶星星王冠！" },
+    { xp = 1100, action = "rain", label = "变彩虹", prompt = "点点小乌云，下一场雨吧！", reply = "雨停啦，快看彩虹！" },
+    { xp = 1350, action = "snow", label = "堆雪人", prompt = "点雪球，一起堆个雪人吧！", reply = "雪人也想和你击掌！" },
+    { xp = 1650, action = "treasure", label = "开宝箱", prompt = "找找小钥匙，点一下试试！", reply = "宝箱里藏着一顶王冠！" },
+    { xp = 2000, action = "rocket", label = "月球旅行", prompt = "点火箭，带我飞向月亮吧！", reply = "从月亮上给你送个飞吻！" },
 }
 
 local function levelAt(xp)
@@ -43,6 +53,7 @@ local function read()
         xp = math.max(0, math.floor(tonumber(saved.xp) or 0)),
         fatigue = math.min(100, math.max(0, math.floor(tonumber(saved.fatigue) or 0))),
         sleep_start = tonumber(saved.sleep_start),
+        skill_turns = type(saved.skill_turns) == "table" and saved.skill_turns or {},
     }
 end
 
@@ -188,10 +199,16 @@ function Cat.play(action, now)
         return false, state.fish > 0 and "肚子咕咕叫，喂我一条鱼吧！" or "鱼篓空啦，点「去钓鱼」吧！"
     end
     if satiety > 0 then state.plays_since_meal = state.plays_since_meal + 1 end
+    -- Advance the variation only on a successful start, even across restarts.
+    local turn
+    if chosen then
+        turn = math.max(0, math.floor(tonumber(state.skill_turns[action]) or 0)) + 1
+        state.skill_turns[action] = turn
+    end
     state.fatigue = math.min(100, fatigue + (active and 6 or 1))
     state.sleep_start = state.fatigue == 100 and now or nil
     cheerUp(state, now, active and 10 or 4)
-    return true, nil, chosen
+    return true, nil, chosen, turn
 end
 
 function Cat.feed(now)

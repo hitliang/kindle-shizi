@@ -18,6 +18,7 @@ local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
 local Cat = require("shizi_cat")
+local Round = require("shizi_cat_games")
 local Portrait = require("shizi_cat_portrait")
 local Screen = Device.screen
 
@@ -153,16 +154,16 @@ local function meterRow(label, value, description, width, compact)
 end
 
 local reactions = {
-    head = { "呼噜呼噜……再摸摸我的头吧！", "喵！小脑袋蹭蹭你。" },
-    ear = { "耳朵竖起来啦！听见什么了？", "嘘，我听到小鱼吐泡泡了！" },
-    nose = { "啊……阿嚏！鼻头好痒！", "小鼻子一碰，又打喷嚏啦！" },
-    cheek = { "送你一个眨眼！", "来，贴贴小脸蛋！" },
-    chin = { "呼噜噜……舒服得要睡着啦。", "下巴再挠一挠，呼噜……" },
-    bell = { "叮铃铃！我的铃铛响啦！", "叮当，叮当，跟我打拍子！" },
-    belly = { "哈哈哈！肚皮好怕痒！", "痒痒痒！两只爪爪都举起来啦！" },
-    paw = { "啪！和你击个掌！", "小肉垫，碰一碰！" },
-    tail = { "咻！尾巴翘起来啦！", "弯一弯，尾巴像个小问号！" },
-    yarn = { "接住啦！再把毛球拍给你！", "左一拍，右一拍，别让球跑啦！" },
+    head = { "呼噜呼噜……再摸摸我的头吧！", "喵！小脑袋蹭蹭你。", "今天的毛毛软不软？" },
+    ear = { "耳朵竖起来啦！听见什么了？", "嘘，我听到小鱼吐泡泡了！", "听！窗外有只小鸟在唱歌。" },
+    nose = { "啊……阿嚏！鼻头好痒！", "小鼻子一碰，又打喷嚏啦！", "咦？我闻到了小鱼干的香味。" },
+    cheek = { "送你一个眨眼！", "来，贴贴小脸蛋！", "胡子扫过手心，痒不痒？" },
+    chin = { "呼噜噜……舒服得要睡着啦。", "下巴再挠一挠，呼噜……", "眯起眼睛，晒晒太阳。" },
+    bell = { "叮铃铃！我的铃铛响啦！", "叮当，叮当，跟我打拍子！", "叮！小猫列车出发啦！" },
+    belly = { "哈哈哈！肚皮好怕痒！", "痒痒痒！两只爪爪都举起来啦！", "摸到我的小肚脐了吗？" },
+    paw = { "啪！和你击个掌！", "小肉垫，碰一碰！", "拉拉钩，明天还一起玩！" },
+    tail = { "咻！尾巴翘起来啦！", "弯一弯，尾巴像个小问号！", "我的尾巴会画圈圈！" },
+    yarn = { "接住啦！再把毛球拍给你！", "左一拍，右一拍，别让球跑啦！", "看我的，凌空一拍！" },
 }
 
 function CatScreen:init()
@@ -174,8 +175,9 @@ function CatScreen:init()
     Cat.visit()
     self.turns = {}
     self.refresh_status = function()
-        if not self.pending then self.response = nil end
-        self:rebuild(false, nil, nil, self.pending)
+        local playing = self.game and not self.game.done
+        if not playing then self.response = nil end
+        self:rebuild(false, nil, nil, playing and self.game or nil)
     end
     self.advance_pose = function()
         local portrait = self.portrait
@@ -183,7 +185,9 @@ function CatScreen:init()
         if not portrait.second then
             portrait.second = true
             -- Keep the toy in reach until the child taps it or chooses another action.
-            if not self.pending then UIManager:scheduleIn(1.2, self.advance_pose) end
+            if not self.game or self.game.done then
+                UIManager:scheduleIn(self.game and 2 or 1.2, self.advance_pose)
+            end
         else
             portrait.action = nil
         end
@@ -195,7 +199,7 @@ end
 
 function CatScreen:pet(action, side)
     action = action or "head"
-    local ok, message, skill = Cat.play(action)
+    local ok, message, skill, turn = Cat.play(action)
     if not ok then
         self.response = message
         self:rebuild(false, Cat.status().tired and "yawn" or nil)
@@ -208,13 +212,13 @@ function CatScreen:pet(action, side)
         return
     end
     if skill then
-        self.response = skill.prompt
-        self:rebuild(false, nil, nil, skill)
+        self:rebuild(false, nil, nil, Round.new(skill, turn))
         return
     end
     local lines = reactions[action]
     self.turns[action] = (self.turns[action] or 0) % #lines + 1
     self.response = lines[self.turns[action]]
+    if action == "yarn" and not side and self.turns[action] == 2 then side = 1 end
     if status.tired then
         self.response = "哈欠……我想睡觉啦！"
     elseif action == "yarn" and status.satiety == 0 then
@@ -251,9 +255,9 @@ end
 
 function CatScreen:tapPicture(pos, rect)
     local action, side = self.portrait:hitTest(rect, pos)
-    if action == "finish" and self.pending then
-        self.response = self.pending.reply
-        self:rebuild(false, self.pending.action .. "_done")
+    if action == "game" and self.game then
+        self.game:tap(side)
+        self:rebuild(false, nil, nil, self.game)
     elseif action == "bowl" then
         self:feed()
     elseif action then
@@ -321,12 +325,16 @@ function CatScreen:showNames()
     UIManager:show(dialog)
 end
 
-function CatScreen:showSkills()
+function CatScreen:showSkills(page)
     local status = Cat.status()
+    local page_size = 4
+    local pages = math.ceil(#Cat.skills / page_size)
+    page = page or math.max(1, math.ceil((status.level - 1) / page_size))
     local dialog
     local buttons = {}
     local function close() UIManager:close(dialog) end
-    for index, skill in ipairs(Cat.skills) do
+    for index = (page-1)*page_size + 1, math.min(#Cat.skills, page*page_size) do
+        local skill = Cat.skills[index]
         local left = skill.xp - status.xp
         local label = left > 0 and string.format("再答对 %d 字", left)
             or status.sleeping and "睡梦中" or status.tired and "先睡觉"
@@ -340,9 +348,19 @@ function CatScreen:showSkills()
             end,
         }}
     end
-    buttons[#buttons+1] = {{ text = "返回", callback = close }}
+    local function turnPage(label, destination)
+        return { text = label, enabled = destination >= 1 and destination <= pages,
+            callback = function()
+                close()
+                self:showSkills(destination)
+            end }
+    end
+    buttons[#buttons+1] = {
+        turnPage("上一页", page-1), { text = "返回", callback = close }, turnPage("下一页", page+1),
+    }
     dialog = ButtonDialog:new{
-        title = string.format("%s的本领 · %d 级\n识字、写字每答对一字，经验 +1", status.name, status.level),
+        title = string.format("%s的本领 · %d 级 · %d/%d 页\n识字、写字每答对一字，经验 +1",
+            status.name, status.level, page, pages),
         buttons = buttons,
     }
     UIManager:show(dialog)
@@ -353,15 +371,17 @@ function CatScreen:stopTimers()
     UIManager:unschedule(self.advance_pose)
 end
 
-function CatScreen:rebuild(skip_dirty, action, side, pending)
+function CatScreen:rebuild(skip_dirty, action, side, game)
     self:stopTimers()
     if self[1] then self[1]:free() end
     local status = Cat.status()
-    self.pending = pending
-    if pending then action = pending.action end
     if status.sleeping then
-        action, self.pending = nil, nil
+        action, game = nil, nil
+    elseif game then
+        action = game.action .. (game.done and "_done" or "")
+        self.response = game.message
     end
+    self.game = game
     if status.refresh_in then
         UIManager:scheduleIn(math.max(2, status.refresh_in), self.refresh_status)
     end
@@ -394,7 +414,7 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
         or status.mood >= 85 and "happy" or "content"
     self.portrait = Portrait:new{
         plugin_path = self.plugin_path, height = picture_h,
-        action = action, side = side, expression = idle,
+        action = action, side = side, expression = idle, game = game, variation = self.turns[action],
     }
     self.picture = TapTarget:new{
         callback = function(pos, rect) self:tapPicture(pos, rect) end,
@@ -411,9 +431,20 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
     local function actionButton(label, callback, filled)
         return button(btn_w, btn_h, text(label, landscape and 19 or 22, true), callback, filled)
     end
+    local first_button
+    if game and not game.done then
+        first_button = actionButton("结束游戏", function()
+            self.response = nil
+            self:rebuild()
+        end)
+    elseif game and status.satiety > 0 and not status.tired then
+        first_button = actionButton("再玩一次", function() self:pet(game.action) end, true)
+    else
+        first_button = actionButton("摸摸头", function() self:pet("head") end)
+    end
     local actions = HorizontalGroup:new{
         align = "center",
-        actionButton("摸摸头", function() self:pet("head") end),
+        first_button,
         HorizontalSpan:new{ width = gap },
         actionButton("玩毛球", function() self:pet("yarn") end),
         HorizontalSpan:new{ width = gap },
@@ -451,6 +482,7 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
             fishCount(self.plugin_path, status.fish),
             HorizontalSpan:new{ width = gap },
             text(status.sleeping and "让它安静睡一会儿"
+                or game and not game.done and "点画面里的道具继续"
                 or empty_basket and "识字写字都能钓鱼"
                 or status.hungry and "吃一条鱼就能吃饱"
                 or landscape and "点点耳朵或爪子吧"
@@ -483,7 +515,7 @@ function CatScreen:onShow()
 end
 
 function CatScreen:onScreenResize()
-    self:rebuild(false, nil, nil, self.pending)
+    self:rebuild(false, nil, nil, self.game)
     return true
 end
 

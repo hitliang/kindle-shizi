@@ -576,6 +576,7 @@ do
     assert_true(cat.portrait.images.yarn ~= nil, "yarn drawn")
     advance()
     assert_true(cat.portrait.second, "yarn moves across the screen")
+    assert_eq(cat.portrait:pose().wave, 1, "first ball flies right")
     advance()
     assert_eq(cat.portrait.action, nil, "movement settles")
     assert_eq(scheduled[cat.advance_pose], nil, "no perpetual animation")
@@ -614,13 +615,14 @@ do
     assert_eq(cat.portrait.side, -1, "high five on the same side")
     tapCatButton(cat, "玩毛球")
     advance()
-    tapAt(346, 137)
+    assert_eq(cat.portrait:pose().wave, -1, "second ball flies left")
+    tapAt(79, 177)
     assert_eq(cat.portrait.action, "yarn", "tap the flying ball to continue")
     checkMeter("饱食度", 69)
     checkMeter("体力", 54)
-    assert_eq(cat.portrait:pose().wave, 1, "catch the ball on the right")
+    assert_eq(cat.portrait:pose().wave, -1, "catch the ball on the left")
     advance()
-    assert_eq(cat.portrait:pose().wave, -1, "bat it back to the left")
+    assert_eq(cat.portrait:pose().wave, 1, "bat it back to the right")
     advance()
     local meal_time = T0 + 3 * 3600
     now = meal_time
@@ -678,51 +680,172 @@ do
     assert_eq(cat.portrait.action, "head", "gentle contact still works on an empty stomach")
     checkMeter("饱食度", 0)
 
-    -- Each new skill unlocks at its own threshold and waits for a second tap.
+    local function tapTarget(id)
+        for _, target in ipairs(cat.portrait:pose().targets) do
+            if not id or id == target.id then
+                tapAt(target.x + target.w / 2, target.y + target.h / 2)
+                return
+            end
+        end
+        error("Missing game target " .. tostring(id))
+    end
+    local function navigation()
+        local rows = dialog().buttons
+        return rows[#rows]
+    end
+    -- Legacy XP unlocks all eligible new games. Test both sides of every threshold.
     local saved_pet = reader_settings.shizi_cat
-    for i, threshold in ipairs({ 10, 40, 100, 200 }) do
+    local thresholds = { 10, 40, 100, 200, 260, 340, 440, 560, 700, 880, 1100, 1350, 1650, 2000 }
+    local steps = { 1, 1, 1, 1, 3, 1, 3, 2, 2, 3, 2, 2, 2, 2 }
+    assert_eq(#Cat.skills, #thresholds, "one new game per level")
+    for i, threshold in ipairs(thresholds) do
         local skill = Cat.skills[i]
+        local page, row = math.ceil(i / 4), (i-1) % 4 + 1
         reader_settings.shizi_cat = { name = "小雪", xp = threshold - 1, fish = 4, last_fed = now }
         assert_eq(Cat.status().level, i, "before threshold")
         assert_eq(Cat.status().next_skill, skill, "next unlock")
         assert_eq(Cat.play(skill.action), false, "locked skill rejected")
         tapCatButton(cat, "新本领")
-        assert_eq(dialog().buttons[i][1].enabled, false, "locked button")
-        assert_true(dialog().buttons[i][1].text:find("再答对 1 字", 1, true), "distance to unlock")
-        dialog().buttons[#dialog().buttons][1].callback()
+        if row == 1 and page > 1 then navigation()[3].callback() end
+        assert_eq(navigation()[1].enabled, page > 1, "previous page availability")
+        assert_eq(navigation()[3].enabled, page < 4, "next page availability")
+        assert_eq(dialog().buttons[row][1].enabled, false, "locked button")
+        assert_true(dialog().buttons[row][1].text:find("再答对 1 字", 1, true), "distance to unlock")
+        navigation()[2].callback()
         local notice = Cat.practice(0, 1, 2)
         assert_true(notice:find("小雪", 1, true) and notice:find(skill.label, 1, true), "named unlock notice")
         assert_eq(Cat.status().level, i+1, "at threshold")
         assert_eq(Cat.status().next_skill, Cat.skills[i+1], "next skill or nil at max level")
         tapCatButton(cat, "新本领")
-        local button = dialog().buttons[i][1]
+        assert_true(dialog().title:find(page .. "/4 页", 1, true), "opens on newest unlock")
+        if page > 1 then
+            navigation()[1].callback()
+            assert_true(dialog().title:find((page-1) .. "/4 页", 1, true), "navigate back to older games")
+            navigation()[3].callback()
+        end
+        local button = dialog().buttons[row][1]
         assert_true(button.enabled, "unlocked button")
         button.callback()
-        assert_eq(cat.pending, skill, "correct skill from menu")
-        assert_eq(cat.response, skill.prompt, "skill instructions")
+        local game = cat.game
+        assert_eq(game.action, skill.action, "correct skill from menu")
+        assert_eq(cat.response, game.message, "skill instructions")
         cat:paintTo(mock_bb, 0, 0)
         advance()
         assert_eq(scheduled[cat.advance_pose], nil, "toy stays until tapped")
         cat:onScreenResize()
         advance()
-        local target = cat.portrait:pose().target
-        tapAt(target.x + target.w / 2, target.y + target.h / 2)
+        assert_eq(cat.game, game, "resize preserves the same game")
+        for step = 1, steps[i] do
+            tapTarget(game.slot)
+            assert_eq(game.step, step, "target advances exactly one step")
+            assert_eq(game.done, step == steps[i], "game length for " .. skill.action)
+            if not game.done then advance() end
+        end
         assert_eq(cat.portrait.action, skill.action .. "_done", "toy reacts to tap")
-        assert_eq(cat.response, skill.reply, "skill result")
-        assert_eq(cat.pending, nil, "toy interaction completed")
+        assert_eq(cat.response, game.reply, "skill result")
+        assert_eq(#cat.portrait:pose().targets, 0, "no active game targets after success")
         cat:paintTo(mock_bb, 0, 0)
         advance()
         advance()
         checkMeter("体力", 94)
         checkMeter("饱食度", 99)
+        assert_eq(Cat.status().mood, 70, "one mood reward per round")
         assert_eq(Cat.status().fish, 4, "skills cost no fish")
         Cat.practice(1, 0, 2)
         assert_eq(Cat.status().level, i, "undo reverses level")
         assert_eq(Cat.play(skill.action), false, "undo locks skill again")
     end
 
+    -- One full cycle of hide-and-seek, including misses and a trip out of the cat screen.
+    reader_settings.shizi_cat = { name = "小雪", xp = 2000, fish = 4, last_fed = now }
+    local places, backgrounds, clues = {}, {}, {}
+    for turn = 1, 9 do
+        screen_w, screen_h = unpack(turn % 2 == 0 and {800,600} or {1072,1448})
+        if turn == 5 then
+            cat:onClose()
+            tapCatButton(plugin.home_screen, "我的小猫")
+            cat = plugin.cat_screen
+        end
+        if turn == 1 or turn == 5 then cat:pet("hide") else tapCatButton(cat, "再玩一次") end
+        local game = cat.game
+        local place = game.places[game.slot]
+        assert_true(not places[place[1]], "nine distinct hiding places")
+        places[place[1]], backgrounds[game.background], clues[game.clue[1]] = true, true, true
+        advance()
+        assert_true(cat.portrait.images[game.clue[1]], "peek clue visible")
+        tapAt(212, 32)
+        assert_eq(game.step, 0, "ignore taps outside hiding places")
+        local wrong = game.slot % 3 + 1
+        tapTarget(wrong)
+        advance()
+        assert_true(cat.portrait.images[game.friends[wrong][1]], "wrong guess reveals a friend")
+        tapAt(76 + 144 * (wrong - 1), 230)
+        assert_eq(game.step, 1, "repeated miss ignored")
+        cat:onSuspend()
+        cat:onResume()
+        advance()
+        assert_eq(cat.game, game, "resume preserves the hiding place")
+        tapTarget((game.slot+1) % 3 + 1)
+        assert_true(cat.response:find(place[2], 1, true), "last hint names hiding place")
+        tapTarget(game.slot)
+        advance()
+        assert_true(game.done and cat.portrait.images.peek, "kitten appears at the correct spot")
+        advance()
+        checkMeter("饱食度", 100-turn)
+        checkMeter("体力", 100-6*turn)
+    end
+    assert_true(backgrounds.room and backgrounds.park and backgrounds.study, "three scenes")
+    assert_true(clues.ears and clues.stripe and clues.wave, "three kinds of clue")
+    tapCatButton(cat, "再玩一次")
+    tapCatButton(cat, "结束游戏")
+    assert_eq(cat.game, nil, "can leave without finishing")
+    assert_eq(scheduled[cat.advance_pose], nil, "no animation left after exit")
+    assert_eq(reader_settings.shizi_cat.skill_turns.hide, 10, "one turn per start")
+    checkMeter("饱食度", 90)
+
+    -- Taking turns with different toys must not skip any of their surprises.
+    reader_settings.shizi_cat = { xp = 1720, fish = 7, last_fed = now }
+    for turn, animal in ipairs({ "rabbit", "chick", "mouse" }) do
+        cat:pet("magic")
+        tapTarget()
+        advance()
+        assert_true(cat.portrait.images[animal], "different animal in the hat")
+        cat:pet("treasure")
+        tapTarget()
+        tapTarget()
+        advance()
+        local prize = ({ "crown", "gem", "star" })[turn]
+        assert_true(cat.portrait.images[prize], "different treasure in the chest")
+    end
+    assert_eq(Cat.status().xp, 1720, "old XP above the previous cap is preserved")
+    assert_eq(Cat.status().level, 14, "previously banked XP counts toward the new levels")
+    assert_eq(Cat.status().fish, 7, "treasure never changes the fish basket")
+    cat:pet("kite")
+    advance()
+    assert_true(cat.portrait.images.kite, "first kite")
+    tapTarget()
+    tapCatButton(cat, "再玩一次")
+    advance()
+    assert_true(cat.portrait.images.fish_kite, "fish kite on replay")
+    checkMeter("饱食度", 92)
+    checkMeter("体力", 52)
+
+    -- A round that spends the last point of satiety can still be completed in any order.
+    reader_settings.shizi_cat = { xp = 260, last_fed = now, plays_since_meal = 99 }
+    cat:pet("bubbles")
+    tapTarget(3)
+    tapTarget(1)
+    cat.refresh_status()
+    assert_eq(#cat.portrait:pose().targets, 1, "popped bubbles stay gone after refresh")
+    tapTarget(2)
+    assert_true(cat.game.done, "can finish while hungry")
+    assert_eq(Cat.play("bubbles"), false, "no new game while hungry")
+    assert_eq(reader_settings.shizi_cat.skill_turns.bubbles, 1, "blocked play keeps the next variation")
+    checkMeter("饱食度", 0)
+    checkMeter("体力", 94)
+
     -- Fatigue, sleep and wake use wall time, including while the plugin is closed.
-    reader_settings.shizi_cat = { xp = 205, fish = 3, fatigue = 79, last_fed = now }
+    reader_settings.shizi_cat = { xp = 2005, fish = 3, fatigue = 79, last_fed = now }
     tapCatButton(cat, "摸摸头")
     assert_true(Cat.status().tired, "tired at 20 energy")
     checkMeter("体力", 20)
@@ -750,7 +873,7 @@ do
     cat.refresh_status()
     checkMeter("体力", 30)
     Cat.practice(0, 1, 1)
-    assert_eq(Cat.status().xp, 206, "XP still grows when sleeping at max level")
+    assert_eq(Cat.status().xp, 2006, "XP still grows when sleeping at max level")
     assert_eq(Cat.status().fish, 13, "catch ten fish while sleeping")
     assert_eq(Cat.status().energy, 30, "saving XP cannot double recovery")
     now = now + 30
@@ -1048,7 +1171,7 @@ for i, mode in ipairs({ "shizi", "xiezi" }) do
     tapCatButton(pet, "新本领")
     local skills = shown_widgets[#shown_widgets]
     assert_eq(skills.buttons[1][1].enabled, false, "even unlocked games wait for food")
-    skills.buttons[#skills.buttons][1].callback()
+    skills.buttons[#skills.buttons][2].callback()
     tapCatButton(pet, "去钓鱼")
     shown_widgets[#shown_widgets].buttons[1][i].callback()
     assert_eq(plugin.active_mode, mode, "practice mode chosen")
