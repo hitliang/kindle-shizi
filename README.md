@@ -50,8 +50,22 @@
 ### 5. 小猫钓鱼和「我的小猫」
 - 识字和写字时，小猫从左边出发，鱼固定在右边。**每答对一个字，小猫往前走一步**。查看答案、答错或插入重练题时，位置保持不变。
 - 本轮每个字都答对过一次，就能钓到一条鱼。重练答对也算。撤销会退回对应的步数，撤销最后一步也会收回这条鱼。
-- 从首页进入 **「我的小猫」**，可以看小猫饿不饿。轻点小猫或「摸摸头」，它会换表情，用文字回应你。
-- 首次送一条鱼，识字和写字钓到的鱼都放在同一个鱼篓里。点 **「喂小鱼」** 可用一条鱼喂饱小猫。喂饱后 12 小时显示「有点饿」，24 小时后显示「肚子饿啦」。吃饱时再喂不会扣鱼。
+
+从首页进入 **「我的小猫」**，可以查看两条状态栏，也可以直接点小猫。小猫只在互动时短暂做动作，平时静止，减少墨水屏刷新。
+
+![和小猫击掌、玩毛球、喂小鱼（模拟预览）](docs/images/preview_cat.png)
+
+| 试着点这里 | 小猫的反应 |
+| --- | --- |
+| 头顶、左耳或右耳 | 点头撒娇，或朝碰到的那一侧探头听 |
+| 脸颊、鼻子、下巴 | 眨眼、打喷嚏，或眯起眼睛打盹 |
+| 铃铛、肚皮、尾巴 | 摇铃铛、举起两只爪子，或翘尾巴 |
+| 左爪或右爪 | 抬起对应的爪子击掌，可以再碰一次小肉垫 |
+| 「玩毛球」 | 左右拍球，趁毛球还在画面上点它，可以继续来回玩 |
+| 小碗或「喂小鱼」 | 吃一条鱼，吃完舔舔嘴 |
+
+- **饥饿度**越高越饿。首次送一条鱼，识字和写字共用一个鱼篓。喂饱后饥饿度归零，3 小时后达到 50%，可以再喂。6 小时后达到 100%。还不饿时点碗不会消耗小鱼。
+- **心情**初始为 60%，每小时下降 5 个百分点。摸摸小猫增加 4 点，玩毛球增加 10 点，成功喂食增加 12 点，最高为 100%。没有鱼也能陪小猫玩。
 
 ### 6. 墨水屏与操作细节
 - **大行距选单元**：单元列表每页 6 行、24pt 大字，大幅拓宽点击热区，适合小朋友手指点按。
@@ -112,8 +126,9 @@
 │   ├── shizi_card.lua              # 识字全屏大字卡片界面
 │   ├── xiezi_card.lua              # 写字纸笔翻面核对界面
 │   ├── shizi_chase.lua             # 两种练习共用的小猫钓鱼进度条
-│   ├── shizi_cat.lua               # 鱼篓、喂食和饥饿状态
-│   ├── shizi_cat_screen.lua        # 我的小猫界面和互动
+│   ├── shizi_cat.lua               # 鱼篓、喂食、饥饿度与心情
+│   ├── shizi_cat_portrait.lua      # 小猫动作、分层绘制和触摸区域
+│   ├── shizi_cat_screen.lua        # 小猫互动页、状态栏与动作计时
 │   ├── shizi_srs.lua               # 艾宾浩斯记忆曲线与练习队列引擎（纯 Lua，无 UI 依赖）
 │   ├── shizi_storage.lua           # 原子写入 + .bak 备份持久化模块
 │   ├── shizi_data.lua              # 识字表字库（8 单元 460 生字 + 22 多音字，含标准拼音与无拼音组词）
@@ -142,7 +157,7 @@
 学习记录保存在 Kindle 的 `koreader/settings/` 目录下（插件目录之外，覆盖升级插件不会丢失数据）：
 - 识字进度：`koreader/settings/shizi_progress.tsv`（自动备份 `.bak`）
 - 写字进度：`koreader/settings/xiezi_progress.tsv`（自动备份 `.bak`）
-- 鱼篓中的小鱼数量和上次喂食时间保存在 KOReader 的 `shizi_cat` 设置中，与两套学习进度分开保存。
+- 鱼篓、上次喂食时间、心情和心情更新时间保存在 KOReader 的 `shizi_cat` 设置中，与两套学习进度分开保存。升级后保留原有小鱼和喂食记录。
 
 | 记忆阶段 | 下次复习间隔 | 触发条件 |
 | :---: | :---: | :--- |
@@ -162,7 +177,7 @@
 如果您想将字库替换成**一年级、二年级下册或其他年级的生字表**，只需按相同结构编辑 `shizi.koplugin/shizi_data.lua`、`xiezi_data.lua` 或修改 `tools/build_data.py`、`tools/build_xiezi_data.py` 重新生成即可。
 
 ### 运行离线单元测试（LuaJIT 2.1）
-无需连接 Kindle，可在电脑本地验证字库完整性、艾宾浩斯算法、存储损坏恢复、钓鱼进度、喂食和摸头互动。
+无需连接 Kindle，可在电脑本地验证字库完整性、艾宾浩斯算法、存储损坏恢复、钓鱼进度、小猫触摸区域、动作、饥饿度和心情变化。
 
 ```bash
 pip install lupa
@@ -175,7 +190,7 @@ Engine: Lua 5.1 | LuaJIT 2.1.x
 [PASS] 1. Metadata, 460+22 shizi dataset & 250 xiezi dataset verified
 [PASS] 2. Ebbinghaus SRS, retry queue, undo & summary verified
 [PASS] 3. Independent dual-mode storage & .bak recovery verified
-[PASS] 4. Full dual-mode KOReader smoke test verified (7009 assertions passed!)
+[PASS] 4. Full dual-mode KOReader smoke test verified (7432 assertions passed!)
 ```
 
 ### 重新生成字库或封面启动脚本

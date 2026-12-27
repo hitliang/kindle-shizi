@@ -1,34 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="440" height="320" viewBox="0 0 440 320">
-  <!-- The facial expression is a separate, transparent layer. -->
+  <!-- Stationary body and scenery. Movable parts share the 440 x 320 canvas. -->
   <ellipse cx="225" cy="289" rx="184" ry="15" fill="#ddd"/>
   <g stroke="#151515" stroke-linecap="round" stroke-linejoin="round">
     <!-- Little tufts of grass -->
     <path d="M28 244H77M353 274H422M54 231Q50 217 35 210M62 232Q62 211 78 199M70 234L83 224M391 261Q393 243 408 240M383 261L378 249" stroke-width="5" fill="none"/>
     <path d="M89 199H104M14 244H17M405 224H415" stroke-width="4" stroke="#999"/>
-    <!-- Curl of the striped tail -->
-    <path d="M285 257C326 276 360 230 333 205C303 177 339 149 364 172C414 221 383 296 288 285Z" fill="#222" stroke-width="7"/>
-    <path d="M343 187Q349 179 359 180" stroke="#fff" stroke-width="6" fill="none"/>
-    <path d="M346 213L372 207M344 237L368 246M326 257L338 274" stroke="#fff" stroke-width="10"/>
     <!-- Soft body, round haunches and bib -->
     <path d="M151 168Q137 186 144 215C103 242 124 284 158 284H276C316 285 337 236 296 213Q303 185 284 163Z" fill="#333" stroke-width="7"/>
     <path d="M171 270C163 243 170 195 217 195C268 195 272 246 265 272Z" fill="#fff" stroke-width="5"/>
     <path d="M136 245Q141 245 147 250M143 231Q149 231 155 238M303 244L292 250M294 229L284 237" stroke-width="7" fill="none" stroke="#fff"/>
-    <!-- Forepaws -->
-    <path d="M153 224Q150 241 156 253C136 257 141 289 162 289H187C205 289 204 278 201 258L197 233M238 233L234 258C231 278 230 289 248 289H273C294 289 299 257 279 253Q285 241 282 224" stroke-width="7" fill="#fff"/>
-    <path d="M160 284V276M174 285V277M261 285V277M275 284V276" stroke-width="4"/>
-    <!-- Collar and bell -->
+    <!-- Collar -->
     <path d="M153 170Q217 194 284 170L282 190Q217 211 152 189Z" stroke-width="6" fill="#151515"/>
-    <circle cx="217" cy="201" r="19" stroke-width="6" fill="#fff"/>
-    <path d="M207 196H227M217 207V218" stroke-width="4"/>
-    <circle cx="217" cy="206" r="4"/>
-    <!-- Ears, dark cap and symmetrical white blaze -->
-    <path d="M122 84Q115 55 125 19Q129 9 142 15Q166 25 183 43Q217 36 251 43Q270 23 292 15Q306 9 310 19Q320 57 313 85C359 155 290 187 217 187C142 187 79 156 122 84Z" fill="#fff" stroke-width="8"/>
-    <path d="M118 95L124 83Q116 51 128 17Q138 9 182 45Q217 37 252 45Q298 7 307 18Q319 49 311 85L318 99Q280 77 260 87Q240 96 225 70Q217 54 208 70Q193 95 175 87Q154 78 118 95Z" fill="#222" stroke-width="3"/>
-    <path d="M137 67Q132 51 137 32Q152 37 166 53Z M297 67Q303 51 297 32Q284 37 269 53Z" stroke="none" fill="#fff"/>
-    <path d="M123 127L80 117M123 138L76 144M129 149L95 166M311 127L354 117M311 138L358 144M305 149L339 166" fill="none" stroke-width="5"/>
-    <!-- Speckled cheeks and tiny nose -->
-    <path d="M138 129L134 137M148 129L144 137M158 129L154 137M280 129L276 137M290 129L286 137M300 129L296 137" stroke="#909090" stroke-width="4"/>
-    <path d="M210 126Q217 123 224 126Q225 129 217 134Q209 129 210 126Z" fill="#151515" stroke-width="3"/>
     <!-- Little fish bowl -->
     <path d="M40 260H131L121 284Q119 290 111 290H60Q53 290 50 284Z" fill="#fff" stroke-width="6"/>
     <rect x="36" y="255" width="99" height="11" rx="5" stroke-width="5" fill="#fff"/>

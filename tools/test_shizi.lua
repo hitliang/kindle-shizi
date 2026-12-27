@@ -425,60 +425,155 @@ local mock_bb = { paintRect = function() rect_count = rect_count + 1 end }
 plugin.home_screen:paintTo(mock_bb, 0, 0)
 assert_true(rect_count > 10, "home screen painted decorative mini-grids")
 
--- Pet status, feeding, patting by button and by tapping the picture.
+-- Pet state, gesture coordinates and short e-ink animations.
 local clock = os.time
 local now = T0
 os.time = function() return now end
-tapCatButton(plugin.home_screen, "我的小猫")
-local cat = plugin.cat_screen
-assert_true(cat and shown_widgets[#shown_widgets] == cat, "cat has its own full screen")
-assert_eq(Cat.status().fish, 1, "starter fish")
-assert_eq(Cat.status().label, "肚子饿啦", "hungry at first visit")
-tapCatButton(cat, "摸摸头")
-assert_eq(cat.expression, "happy", "pat produces a smile")
-local pat = cat.response
-local picture = findWidget(cat, function(w) return w.onTapCatAction ~= nil end)
-assert_eq(getmetatable(picture.ges_events.TapCatAction[1].range()), Geom, "picture tap needs a Geom hitbox")
-picture:onTapCatAction()
-assert_true(cat.response ~= pat, "picture tap changes the response")
-assert_eq(Cat.status().fish, 1, "petting never consumes a fish")
-tapCatButton(cat, "喂小鱼")
-assert_eq(Cat.status().fish, 0, "feeding uses one fish")
-assert_eq(Cat.status().label, "吃饱啦", "feeding fills belly")
-assert_eq(scheduled[cat.refresh_hunger], 12 * 3600, "refresh only at next hunger threshold")
-assert_eq(Cat.status(T0 - 300).full, true, "clock moving backwards cannot cause hunger")
-screen_w, screen_h = 1448, 1072
-cat:onScreenResize()
-cat:paintTo(mock_bb, 0, 0)
-screen_w, screen_h = 1072, 1448
-cat:onClose()
-assert_eq(plugin.cat_screen, nil, "close returns to home")
-assert_eq(next(scheduled), nil, "no timer survives close")
-tapCatButton(plugin.home_screen, "我的小猫")
-cat = plugin.cat_screen
-assert_eq(Cat.status().fish, 0, "reopening doesn't grant another starter fish")
-now = T0 + 12 * 3600
-local timer = cat.refresh_hunger
-assert_true(scheduled[timer] ~= nil, "reopening restores scheduled refresh")
-timer()
-assert_eq(Cat.status().label, "有点饿", "peckish after twelve hours")
-assert_eq(scheduled[timer], 12 * 3600, "timer advanced to next hunger threshold")
-now = T0 + 24 * 3600
-cat:onResume()
-assert_eq(Cat.status().label, "肚子饿啦", "resume updates hunger after a day")
-assert_eq(next(scheduled), nil, "no refresh for maximum hunger")
-tapCatButton(cat, "喂小鱼")
-assert_eq(Cat.status().fish, 0, "empty basket cannot go negative")
-assert_true(cat.response:find("鱼篓空", 1, true) ~= nil, "empty basket feedback")
-cat:onClose()
-os.time = clock
+do
+    -- Older saves have no mood data. A visit must preserve both the last meal and stock.
+    reader_settings.shizi_cat = { fish = 4, last_fed = T0 - 5400 }
+    Cat.visit()
+    assert_eq(Cat.status().hunger, 25, "old meal timestamp retained")
+    assert_eq(Cat.status().fish, 4, "old basket retained")
+    assert_eq(Cat.status().mood, 60, "default mood")
+    assert_eq(Cat.status(T0 + 3600).mood, 55, "mood declines by five points an hour")
+    assert_eq(Cat.status(T0 - 10000).hunger, 0, "clock rollback clamps hunger")
+    Cat.changeFish(1)
+    assert_eq(Cat.status(T0 + 3600).mood, 55, "winning a fish preserves mood and clock")
+    assert_eq(Cat.status(T0 + 5399).full, true, "not ready for next meal just before 3h")
+    assert_eq(Cat.feed(T0 + 5399), false, "no premature feeding")
+    assert_true(Cat.feed(T0 + 5400), "can feed at exactly 3h")
+    assert_eq(Cat.status(T0 + 5400).fish, 4, "one meal uses one fish")
+    assert_eq(Cat.status(T0 + 5400).mood, 65, "meal boosts current mood by 12")
+    reader_settings.shizi_cat = nil
 
--- Test landscape resize on home screen
-screen_w, screen_h = 1448, 1072
-plugin.home_screen:onScreenResize()
-plugin.home_screen:paintTo(mock_bb, 0, 0)
-screen_w, screen_h = 1072, 1448
-plugin.home_screen:onScreenResize()
+    tapCatButton(plugin.home_screen, "我的小猫")
+    local cat = plugin.cat_screen
+    assert_true(cat and shown_widgets[#shown_widgets] == cat, "cat has its own full screen")
+    assert_eq(Cat.status().fish, 1, "starter fish")
+    assert_eq(Cat.status().hunger, 100, "hungry at first visit")
+    local function hasText(label)
+        return findWidget(cat, function(w) return w.text == label end) ~= nil
+    end
+    assert_true(hasText("饥饿度") and hasText("心情"), "both gauges have labels")
+    assert_true(hasText("100%") and hasText("60%"), "both gauges show percentages")
+    local function advance()
+        local delay = scheduled[cat.advance_pose]
+        assert_true(delay and delay > 0, "next pose scheduled")
+        scheduled[cat.advance_pose] = nil
+        cat.advance_pose()
+        cat:paintTo(mock_bb, 0, 0)
+    end
+    local function tapAt(x, y)
+        local picture = cat.picture
+        local rect = picture.ges_events.TapCatAction[1].range()
+        assert_eq(getmetatable(rect), Geom, "picture tap needs a Geom hitbox")
+        rect.x, rect.y = 71, 168 -- simulate InputContainer:paintTo at nonzero origin
+        picture:onTapCatAction(nil, { ges = "tap", pos = Geom:new{
+            x = rect.x + math.floor(x * rect.w / 440),
+            y = rect.y + math.floor(y * rect.h / 320),
+        } })
+    end
+
+    tapCatButton(cat, "摸摸头")
+    assert_eq(cat.portrait.action, "head", "head button starts a nod")
+    assert_eq(Cat.status().mood, 64, "petting improves mood")
+    local pat = cat.response
+    tapAt(217, 56)
+    assert_true(cat.response ~= pat, "repeat pats have varied responses")
+    tapCatButton(cat, "玩毛球")
+    assert_eq(Cat.status().mood, 78, "yarn increases mood by ten")
+    cat:paintTo(mock_bb, 0, 0)
+    assert_true(cat.portrait.images.yarn ~= nil, "yarn drawn")
+    advance()
+    assert_true(cat.portrait.second, "yarn moves across the screen")
+    advance()
+    assert_eq(cat.portrait.action, nil, "movement settles")
+    assert_eq(scheduled[cat.advance_pose], nil, "no perpetual animation")
+    tapAt(14, 16)
+    assert_eq(cat.portrait.action, nil, "tapping blank space does nothing")
+    assert_eq(Cat.status().mood, 78, "blank tap does not earn mood")
+    local zones = {
+        {145, 44, "ear", -1}, {283, 44, "ear", 1}, {215, 64, "head"},
+        {164, 110, "cheek", -1}, {277, 126, "cheek", 1}, {218, 131, "nose"},
+        {217, 161, "chin"}, {217, 201, "bell"}, {218, 241, "belly"},
+        {165, 266, "paw", -1}, {268, 270, "paw", 1}, {348, 226, "tail"},
+    }
+    for _, dimensions in ipairs({ { 1072,1448 }, { 800,600 } }) do
+        screen_w, screen_h = unpack(dimensions)
+        cat:onScreenResize()
+        for _, zone in ipairs(zones) do
+            tapAt(zone[1], zone[2])
+            assert_eq(cat.portrait.action, zone[3], "tap zone " .. zone[3])
+            assert_eq(cat.portrait.side, zone[4], "tap side " .. zone[3])
+            cat:paintTo(mock_bb, 0, 0)
+            advance()
+            advance()
+            assert_eq(scheduled[cat.advance_pose], nil, "returns to idle")
+        end
+    end
+    assert_eq(Cat.status().mood, 100, "mood caps at 100")
+    assert_eq(Cat.status().fish, 1, "petting never consumes fish")
+    tapAt(172, 267)
+    advance()
+    tapAt(150, 193)
+    assert_eq(cat.portrait.action, "paw", "raised paw follows the animation")
+    assert_eq(cat.portrait.side, -1, "high five on the same side")
+    tapCatButton(cat, "玩毛球")
+    advance()
+    tapAt(346, 137)
+    assert_eq(cat.portrait.action, "yarn", "tap the flying ball to continue")
+    assert_eq(cat.portrait:pose().wave, 1, "catch the ball on the right")
+    advance()
+    assert_eq(cat.portrait:pose().wave, -1, "bat it back to the left")
+    advance()
+    tapAt(90, 270)
+    cat:paintTo(mock_bb, 0, 0)
+    assert_eq(cat.portrait.action, "eat", "tap bowl to feed")
+    assert_true(cat.portrait.images.fish ~= nil, "eating shows fish")
+    advance()
+    assert_true(cat.portrait.images.lick ~= nil, "licking after meal")
+    assert_eq(Cat.status().fish, 0, "feeding uses one fish")
+    assert_eq(Cat.status().label, "吃饱啦", "feeding fills belly")
+    assert_eq(Cat.status().hunger, 0, "empty hunger bar after feeding")
+    assert_eq(scheduled[cat.refresh_status], 216, "time to next percentage point")
+    cat:onSuspend()
+    assert_eq(next(scheduled), nil, "suspend cancels both timers")
+    now = T0 + 216
+    cat:onResume()
+    assert_true(hasText("1%"), "resume updates hunger percentage")
+    assert_eq(cat.portrait.action, nil, "resume stops animation")
+    screen_w, screen_h = 1072, 1448
+    cat:onClose()
+    assert_eq(plugin.cat_screen, nil, "close returns to home")
+    assert_eq(next(scheduled), nil, "no timer survives close")
+    tapCatButton(plugin.home_screen, "我的小猫")
+    cat = plugin.cat_screen
+    assert_eq(Cat.status().fish, 0, "reopening doesn't grant another starter fish")
+    assert_eq(Cat.status().mood, 100, "mood persists")
+    now = T0 + 3 * 3600
+    assert_true(scheduled[cat.refresh_status] ~= nil, "reopening restores scheduled refresh")
+    cat.refresh_status()
+    assert_true(hasText("50%") and hasText("有点饿"), "peckish after three hours")
+    assert_true(hasText("85%"), "elapsed time updates mood")
+    now = T0 + 6 * 3600
+    cat:onResume()
+    assert_eq(Cat.status().label, "肚子饿啦", "hungry after six hours")
+    assert_eq(Cat.status().hunger, 100, "hunger capped")
+    assert_eq(scheduled[cat.refresh_status], 720, "only mood changes remain")
+    now = T0 + 24 * 3600
+    cat:onResume()
+    assert_eq(Cat.status().mood, 0, "mood cannot go negative")
+    assert_eq(next(scheduled), nil, "no timer with both gauges at limits")
+    tapCatButton(cat, "喂小鱼")
+    assert_eq(Cat.status().fish, 0, "empty basket cannot go negative")
+    assert_true(cat.response:find("鱼篓空", 1, true) ~= nil, "empty basket feedback")
+    assert_eq(Cat.status().mood, 0, "failed feeding gives no bonus")
+    tapCatButton(cat, "玩毛球")
+    cat:onClose()
+    assert_eq(next(scheduled), nil, "closing during play cancels every timer")
+end
+os.time = clock
 
 -- 4b. Enter 写字练习 -> Unit 1 -> Paper & Pencil Flip Flow!
 plugin:showUnitMenu("xiezi")
@@ -706,7 +801,7 @@ tapCatButton(plugin.cat_screen, "喂小鱼")
 now = now + 3600
 tapCatButton(plugin.cat_screen, "喂小鱼")
 assert_eq(Cat.status().fish, 1, "already full, no wasted fish")
-assert_eq(Cat.status().refresh_in, 11 * 3600, "full belly cannot extend timer")
+assert_eq(Cat.status().hunger, 16, "full belly cannot extend timer")
 plugin.cat_screen:onClose()
 plugin.home_screen:closeScreen()
 assert_eq(next(scheduled), nil, "all pet callbacks removed")

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="154" viewBox="275 140 135 154">
+  <g stroke="#151515" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Curl of the striped tail -->
+    <path d="M285 257C326 276 360 230 333 205C303 177 339 149 364 172C414 221 383 296 288 285Z" fill="#222" stroke-width="7"/>
+    <path d="M343 187Q349 179 359 180" stroke="#fff" stroke-width="6" fill="none"/>
+    <path d="M346 213L372 207M344 237L368 246M326 257L338 274" stroke="#fff" stroke-width="10"/>
+  </g>
+</svg>

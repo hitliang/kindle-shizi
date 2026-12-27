@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="195" viewBox="66 0 300 195">
+  <g stroke="#151515" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Ears, dark cap and symmetrical white blaze -->
+    <path d="M122 84Q115 55 125 19Q129 9 142 15Q166 25 183 43Q217 36 251 43Q270 23 292 15Q306 9 310 19Q320 57 313 85C359 155 290 187 217 187C142 187 79 156 122 84Z" fill="#fff" stroke-width="8"/>
+    <path d="M118 95L124 83Q116 51 128 17Q138 9 182 45Q217 37 252 45Q298 7 307 18Q319 49 311 85L318 99Q280 77 260 87Q240 96 225 70Q217 54 208 70Q193 95 175 87Q154 78 118 95Z" fill="#222" stroke-width="3"/>
+    <path d="M137 67Q132 51 137 32Q152 37 166 53Z M297 67Q303 51 297 32Q284 37 269 53Z" stroke="none" fill="#fff"/>
+    <path d="M123 127L80 117M123 138L76 144M129 149L95 166M311 127L354 117M311 138L358 144M305 149L339 166" fill="none" stroke-width="5"/>
+    <!-- Speckled cheeks and tiny nose -->
+    <path d="M138 129L134 137M148 129L144 137M158 129L154 137M280 129L276 137M290 129L286 137M300 129L296 137" stroke="#909090" stroke-width="4"/>
+    <path d="M210 126Q217 123 224 126Q225 129 217 134Q209 129 210 126Z" fill="#151515" stroke-width="3"/>
+  </g>
+</svg>
