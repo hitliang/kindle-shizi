@@ -36,6 +36,7 @@ local function read()
     return {
         fish = math.max(0, math.floor(tonumber(saved.fish) or 1)),
         last_fed = tonumber(saved.last_fed),
+        plays_since_meal = math.min(100, math.max(0, math.floor(tonumber(saved.plays_since_meal) or 0))),
         mood = math.min(100, math.max(0, math.floor(tonumber(saved.mood) or 60))),
         mood_time = tonumber(saved.mood_time),
         name = cleanName(saved.name),
@@ -88,11 +89,11 @@ local function moodAt(state, now)
     return math.max(0, state.mood - math.floor(elapsed / MOOD_STEP))
 end
 
--- Only elapsed time since feeding affects satiety, including for older saves.
+-- Each successful interaction costs one point. Natural digestion stays on the meal clock.
 local function satietyAt(state, now)
     if not state.last_fed then return 0 end
     local steps = math.floor(math.max(0, now - state.last_fed) / MEAL_STEP)
-    local remaining = 100 - steps
+    local remaining = 100 - steps - state.plays_since_meal
     if remaining <= 0 then return 0 end
     return remaining, state.last_fed + (steps + 1) * MEAL_STEP
 end
@@ -182,9 +183,11 @@ function Cat.play(action, now)
     if fatigue >= TIRED_AT and active then
         return false, "哈欠……让我先睡一觉吧！"
     end
-    if active and satietyAt(state, now) == 0 then
+    local satiety = satietyAt(state, now)
+    if active and satiety == 0 then
         return false, state.fish > 0 and "肚子咕咕叫，喂我一条鱼吧！" or "鱼篓空啦，点「去钓鱼」吧！"
     end
+    if satiety > 0 then state.plays_since_meal = state.plays_since_meal + 1 end
     state.fatigue = math.min(100, fatigue + (active and 6 or 1))
     state.sleep_start = state.fatigue == 100 and now or nil
     cheerUp(state, now, active and 10 or 4)
@@ -203,6 +206,7 @@ function Cat.feed(now)
     end
     state.fish = state.fish - 1
     state.last_fed = now
+    state.plays_since_meal = 0
     cheerUp(state, now, 12)
     return true, "啊呜！小鱼真好吃，谢谢你！"
 end

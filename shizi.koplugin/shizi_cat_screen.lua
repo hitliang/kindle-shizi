@@ -215,7 +215,11 @@ function CatScreen:pet(action, side)
     local lines = reactions[action]
     self.turns[action] = (self.turns[action] or 0) % #lines + 1
     self.response = lines[self.turns[action]]
-    if status.tired then self.response = "哈欠……我想睡觉啦！" end
+    if status.tired then
+        self.response = "哈欠……我想睡觉啦！"
+    elseif action == "yarn" and status.satiety == 0 then
+        self.response = status.fish == 0 and "玩饿啦，一起去钓鱼吧！" or "玩饿啦，喂我一条鱼吧！"
+    end
     self:rebuild(false, action, side)
 end
 
