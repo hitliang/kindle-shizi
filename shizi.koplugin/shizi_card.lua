@@ -25,7 +25,7 @@ local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
-local CatMouseProgressWidget = require("shizi_chase")
+local FishingProgress = require("shizi_chase")
 local time = require("ui/time")
 local Screen = Device.screen
 
@@ -672,11 +672,11 @@ function ShiziCardScreen:rebuild(refresh_mode, skip_dirty)
 
     local is_landscape = self.screen_w > self.screen_h
     local top_h = title_bar:getHeight()
-    local chase_h = math.floor(Screen:scaleBySize(is_landscape and 54 or 92))
-    local chase_box_h = chase_h + math.floor(Screen:scaleBySize(is_landscape and 6 or 14))
+    local fishing_h = math.floor(Screen:scaleBySize(is_landscape and 54 or 92))
+    local fishing_box_h = fishing_h + math.floor(Screen:scaleBySize(is_landscape and 6 or 14))
     local bottom_h = math.floor(self.screen_h * (is_landscape and 0.22 or 0.175))
     local bottom_pad = math.floor(Screen:scaleBySize(12))
-    local middle_h = math.max(200, self.screen_h - top_h - chase_box_h - bottom_h - bottom_pad)
+    local middle_h = math.max(200, self.screen_h - top_h - fishing_box_h - bottom_h - bottom_pad)
 
     local middle_widget
     if self.session:isFinished() then
@@ -686,19 +686,14 @@ function ShiziCardScreen:rebuild(refresh_mode, skip_dirty)
     end
 
     local p = self.session:progress()
-    local is_finished = self.session:isFinished()
-    local done_count = is_finished and p.total or math.max(0, p.current - 1)
-    local rem_count = is_finished and 0 or p.remaining
-    local chase_widget = CenterContainer:new{
-        dimen = Geom:new{ w = self.screen_w, h = chase_box_h },
-        CatMouseProgressWidget:new{
+    local fishing_widget = CenterContainer:new{
+        dimen = Geom:new{ w = self.screen_w, h = fishing_box_h },
+        FishingProgress:new{
             width = content_w,
-            height = chase_h,
-            done = done_count,
-            total = p.total,
-            remaining = rem_count,
-            step = self.cards_shown,
-            finished = is_finished,
+            height = fishing_h,
+            done = p.correct_count,
+            total = p.initial_total,
+            finished = self.session:isFinished(),
             plugin_path = self.plugin_path,
         },
     }
@@ -716,7 +711,7 @@ function ShiziCardScreen:rebuild(refresh_mode, skip_dirty)
             align = "center",
             title_bar,
             middle_widget,
-            chase_widget,
+            fishing_widget,
             bottom_widget,
             VerticalSpan:new{ width = bottom_pad },
         },

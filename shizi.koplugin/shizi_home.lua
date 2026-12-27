@@ -2,6 +2,7 @@
 -- Lets the child/parent cleanly choose between:
 --   1. 识字练习 (460 chars, no pinyin)
 --   2. 写字练习 (250 chars, pinyin + cloze words, paper & pencil flip card)
+--   3. 我的小猫 (shared pet)
 
 local Blitbuffer = require("ffi/blitbuffer")
 local CenterContainer = require("ui/widget/container/centercontainer")
@@ -23,6 +24,7 @@ local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
 local VerticalSpan = require("ui/widget/verticalspan")
 local Widget = require("ui/widget/widget")
+local CatScreen = require("shizi_cat_screen")
 local Screen = Device.screen
 
 local function getCjkFont(preferred)
@@ -229,6 +231,7 @@ local ShiziHomeScreen = InputContainer:extend{
     get_summary = nil,       -- function() -> { shizi = stats, xiezi = stats }
     on_select_shizi = nil,
     on_select_xiezi = nil,
+    on_open_cat = nil,
     on_open_settings = nil,
     on_close = nil,
 }
@@ -260,7 +263,10 @@ function ShiziHomeScreen:refresh()
     self:rebuild(false)
 end
 
-local function formatModeStats(s)
+local function formatModeStats(s, compact)
+    if compact then
+        return string.format("已学%d · 待复习%d · 掌握%d", s.seen_count, s.due_count, s.mastered_count)
+    end
     if s.due_count > 0 then
         return string.format("今日待复习 %d 字 · 已学 %d / %d · 已掌握 %d",
             s.due_count, s.seen_count, s.total, s.mastered_count)
@@ -318,22 +324,25 @@ function ShiziHomeScreen:rebuild(skip_dirty)
     local is_landscape = self.screen_w > self.screen_h
     local margin_h = math.floor(self.screen_w * 0.06)
     local content_w = self.screen_w - margin_h * 2
+    local gap = math.min(Screen:scaleBySize(24), math.floor(body_h * 0.04))
+    local cat_h = math.min(Screen:scaleBySize(106), math.floor(body_h * 0.18))
+    local cards_h = body_h - cat_h - gap * 4 - Screen:scaleBySize(26)
 
     local shizi_desc = string.format("识字表 %d 字 · 大字 + 无拼音组词", s_st.total)
     local xiezi_desc = string.format("写字表 %d 字 · 看拼音纸笔写字核对", x_st.total)
 
     local cards_container
     if is_landscape then
-        local gap = math.floor(content_w * 0.04)
-        local card_w = math.floor((content_w - gap) / 2)
-        local card_h = math.min(math.floor(body_h * 0.56), math.floor(Screen:scaleBySize(220)))
+        local col_gap = math.floor(content_w * 0.04)
+        local card_w = math.floor((content_w - col_gap) / 2)
+        local card_h = math.min(cards_h, Screen:scaleBySize(220))
         local shizi_card = ModeCardButton:new{
             width = card_w,
             height = card_h,
             badge_char = "识",
             title = "识字练习",
-            desc = shizi_desc,
-            stats_line = formatModeStats(s_st),
+            desc = "看汉字，读词语",
+            stats_line = formatModeStats(s_st, true),
             due_badge = s_st.due_count > 0 and s_st.due_count or nil,
             font_name = font_name,
             background = Blitbuffer.COLOR_WHITE,
@@ -346,8 +355,8 @@ function ShiziHomeScreen:rebuild(skip_dirty)
             height = card_h,
             badge_char = "写",
             title = "写字练习",
-            desc = xiezi_desc,
-            stats_line = formatModeStats(x_st),
+            desc = "看拼音，在纸上写",
+            stats_line = formatModeStats(x_st, true),
             due_badge = x_st.due_count > 0 and x_st.due_count or nil,
             font_name = font_name,
             background = Blitbuffer.COLOR_GRAY_E,
@@ -358,13 +367,12 @@ function ShiziHomeScreen:rebuild(skip_dirty)
         cards_container = HorizontalGroup:new{
             align = "center",
             shizi_card,
-            HorizontalSpan:new{ width = gap },
+            HorizontalSpan:new{ width = col_gap },
             xiezi_card,
         }
     else
         local card_w = content_w
-        local gap = math.floor(Screen:scaleBySize(32))
-        local card_h = math.min(math.floor((body_h - gap * 3) * 0.42), math.floor(Screen:scaleBySize(210)))
+        local card_h = math.min(math.floor((cards_h - gap) / 2), Screen:scaleBySize(210))
         local shizi_card = ModeCardButton:new{
             width = card_w,
             height = card_h,
@@ -402,7 +410,7 @@ function ShiziHomeScreen:rebuild(skip_dirty)
     end
 
     local tip = TextWidget:new{
-        text = "请点击选择今天要练习的内容（左上角菜单可设置字体与查看统计）",
+        text = "钓到小鱼后，点「我的小猫」喂它吧！",
         face = Font:getFace("xx_smallinfofont", 16),
         fgcolor = Blitbuffer.COLOR_DARK_GRAY,
         max_width = content_w,
@@ -413,7 +421,9 @@ function ShiziHomeScreen:rebuild(skip_dirty)
         VerticalGroup:new{
             align = "center",
             cards_container,
-            VerticalSpan:new{ width = Screen:scaleBySize(36) },
+            VerticalSpan:new{ width = gap },
+            CatScreen.homeButton(self.plugin_path, content_w, cat_h, self.on_open_cat),
+            VerticalSpan:new{ width = gap },
             tip,
         },
     }

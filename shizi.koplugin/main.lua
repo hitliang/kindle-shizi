@@ -20,6 +20,8 @@ local XieziData = require("xiezi_data")
 local ShiziSRS = require("shizi_srs")
 local ShiziStorage = require("shizi_storage")
 local ShiziHomeScreen = require("shizi_home")
+local Cat = require("shizi_cat")
+local CatScreen = require("shizi_cat_screen")
 local ShiziCardScreen = require("shizi_card")
 local XieziCardScreen = require("xiezi_card")
 
@@ -83,6 +85,7 @@ function ShiziPlugin:init()
     }
     self.records = { shizi = nil, xiezi = nil }
     self.home_screen = nil
+    self.cat_screen = nil
     self.unit_menu = nil
     self.active_mode = nil
     self.card_screen = nil
@@ -202,6 +205,7 @@ function ShiziPlugin:showHome()
     local home
     home = ShiziHomeScreen:new{
         prefs = self.prefs,
+        plugin_path = self.path,
         standalone_mode = self.standalone_mode,
         get_summary = function()
             local now = os.time()
@@ -215,6 +219,9 @@ function ShiziPlugin:showHome()
         end,
         on_select_xiezi = function()
             self:showUnitMenu("xiezi")
+        end,
+        on_open_cat = function()
+            self:showCat()
         end,
         on_open_settings = function()
             self:showSettingsDialog(nil)
@@ -239,6 +246,18 @@ function ShiziPlugin:refreshHomeScreen()
     if self.home_screen then
         self.home_screen:refresh()
     end
+end
+
+function ShiziPlugin:showCat()
+    if self.cat_screen then return end
+    self.cat_screen = CatScreen:new{
+        plugin_path = self.path,
+        on_close = function()
+            self.cat_screen = nil
+            self:refreshHomeScreen()
+        end,
+    }
+    UIManager:show(self.cat_screen)
 end
 
 -- ============================================================
@@ -415,6 +434,7 @@ function ShiziPlugin:launchSession(mode, title, items, queue_mode, source_items)
     }
 
     local CardClass = MODE_META[mode].card_screen
+    local fish_awarded = false
     local card_screen
     card_screen = CardClass:new{
         session = session,
@@ -422,6 +442,12 @@ function ShiziPlugin:launchSession(mode, title, items, queue_mode, source_items)
         prefs = self.prefs,
         on_save = function()
             self:saveProgress(mode)
+            -- Also called after undo. A redraw or re-grading cannot duplicate a catch.
+            local caught = session.correct_count == session.initial_total
+            if caught ~= fish_awarded then
+                Cat.changeFish(caught and 1 or -1)
+                fish_awarded = caught
+            end
         end,
         on_close = function()
             if self.card_screen == card_screen then

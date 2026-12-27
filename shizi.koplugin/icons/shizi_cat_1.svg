@@ -1,29 +1,24 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64">
-  <!-- Fluffy cat tail curving up-left -->
-  <path fill="#111111" d="M 28 36 C 16 36, 9 28, 10 18 C 11 12, 17 10, 20 14 C 22 17, 17 20, 17 23 C 17 28, 22 30, 30 30 Z"/>
-  <!-- Running body -->
-  <path fill="#111111" d="M 27 33 C 30 24, 52 24, 65 29 C 70 31, 71 42, 62 45 C 50 48, 33 47, 27 42 Z"/>
-  <!-- Back legs extended backward -->
-  <path fill="#111111" d="M 32 41 L 19 56 C 17 58, 21 61, 24 59 L 38 45 Z"/>
-  <path fill="#555555" d="M 38 43 L 31 57 C 29 59, 34 61, 36 58 L 44 45 Z"/>
-  <!-- Front legs reaching forward -->
-  <path fill="#111111" d="M 60 40 L 78 54 C 81 56, 84 52, 81 49 L 65 36 Z"/>
-  <path fill="#555555" d="M 55 42 L 66 57 C 68 59, 72 57, 70 54 L 61 40 Z"/>
-  <!-- Pointy cat ears -->
-  <path fill="#111111" d="M 59 22 L 61 7 L 72 17 Z"/>
-  <path fill="#111111" d="M 71 17 L 80 8 L 82 22 Z"/>
-  <!-- Head -->
-  <ellipse cx="72" cy="24" rx="13" ry="11" fill="#111111"/>
-  <!-- Inner ear detail -->
-  <path fill="#ffffff" d="M 62 19 L 63 12 L 68 17 Z"/>
-  <!-- Expressive eye -->
-  <circle cx="77" cy="22" r="3.4" fill="#ffffff"/>
-  <circle cx="78.3" cy="22" r="1.7" fill="#111111"/>
-  <!-- Sleek whiskers -->
-  <path fill="#111111" d="M 83 25 L 94 23.2 L 94 24.6 L 83 26.2 Z"/>
-  <path fill="#111111" d="M 83 27.6 L 93.5 29.8 L 93 31.2 L 82.5 28.8 Z"/>
-  <!-- Slim tabby stripes along top of back -->
-  <path fill="#ffffff" d="M 41 26 L 44 25.8 L 46 33.5 L 43 33.5 Z"/>
-  <path fill="#ffffff" d="M 48 25.8 L 51 26 L 53 33.5 L 50 33.5 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="72" viewBox="0 0 108 72">
+  <g stroke="#141414" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Striped tail and walking paws -->
+    <path d="M31 48Q5 48 8 25Q9 17 15 20" fill="none" stroke-width="10"/>
+    <path d="M5 32L11 30M9 40L14 36" stroke="#fff" stroke-width="3"/>
+    <path d="M37 51L42 64Q42 69 34 66L28 57M56 51L48 65Q47 68 55 68L65 56" fill="#141414" stroke-width="4"/>
+    <path d="M25 49L13 64Q12 69 21 68L36 57H49L63 68Q74 70 72 64L61 48" fill="#fff" stroke-width="4"/>
+    <path d="M23 51Q20 33 42 32L62 38L62 52Q52 61 33 56" fill="#fff" stroke-width="4"/>
+    <path d="M23 48Q20 29 47 31L56 39Q30 39 33 52Z" fill="#141414" stroke-width="2"/>
+    <!-- Ears, white muzzle and neckerchief -->
+    <path d="M45 38L50 46L59 42L66 35" fill="#141414" stroke-width="4"/>
+    <path d="M42 23L42 6L54 13Q59 12 63 13L74 5L75 22Q85 43 59 43Q32 43 42 23Z" fill="#fff" stroke-width="4"/>
+    <path d="M41 25L42 6L55 14Q52 24 41 25M64 14L74 5L75 21Z" fill="#141414" stroke-width="2"/>
+    <ellipse cx="61" cy="25" rx="3.2" ry="4" fill="#141414"/>
+    <path d="M70 29L76 29L73 33Z" stroke-width="2"/>
+    <path d="M50 30L34 28M49 34L37 36" stroke-width="2.5"/>
+    <!-- Cane fishing rod, line and bobber -->
+    <path d="M64 58Q91 -1 101 7" fill="none" stroke-width="4"/>
+    <path d="M101 7V43" fill="none" stroke-width="2"/>
+    <circle cx="101" cy="46" r="4.7" fill="#fff" stroke-width="2.6"/>
+    <path d="M97 45Q101 38 105 45Z" stroke-width="2" fill="#141414"/>
+    <path d="M58 49Q73 39 76 47Q78 52 63 55" fill="#fff" stroke-width="3.5"/>
+  </g>
 </svg>

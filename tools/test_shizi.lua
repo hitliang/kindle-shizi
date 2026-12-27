@@ -111,6 +111,8 @@ local sess = ShiziSRS.Session.new{ title = "写字测试", items = s_items, reco
 local res1 = sess:answer(false, T0 + 1)
 assert_eq(res1.scheduled_retry, true, "retry scheduled")
 assert_eq(#sess.queue, 6, "queue grew to 6")
+assert_eq(sess:progress().initial_total, 5, "retries don't move the goal")
+assert_eq(sess:progress().correct_count, 0, "miss scores no steps")
 assert_eq(sess:undo(), true, "undo succeeds")
 assert_eq(#sess.queue, 5, "queue shrunk back to 5")
 assert_eq(s_recs[s_items[1].id], nil, "record restored to nil")
@@ -121,6 +123,7 @@ sess:answer(true, T0 + 12)
 sess:answer(true, T0 + 13)
 assert_eq(sess:current().item.id, s_items[1].id, "missed char returns after 3 cards")
 sess:answer(true, T0 + 14)
+assert_eq(sess:progress().correct_count, 4, "retry success scores one step")
 assert_eq(s_recs[s_items[1].id].stage, 1, "recalled -> stage 1")
 sess:answer(true, T0 + 15)
 assert_eq(sess:isFinished(), true, "session finished")
@@ -128,6 +131,12 @@ local sum = sess:summary()
 assert_eq(sum.total_unique, 5, "unique=5")
 assert_eq(sum.first_try_know, 4, "know=4")
 assert_eq(sum.first_try_unknow, 1, "unknow=1")
+assert_eq(sess:progress().correct_count, 5, "perfect after recovery")
+sess:undo()
+sess:undo()
+assert_eq(sess:progress().correct_count, 3, "undo restores step count across a retry")
+sess:answer(true, T0 + 14)
+sess:answer(true, T0 + 15)
 print("[PASS] 2. Ebbinghaus SRS, retry queue, undo & summary verified")
 
 -- ============================================================
@@ -279,6 +288,7 @@ package.loaded["ui/time"] = {
     ms = function(v) return v end,
 }
 local next_ticks = {}
+local scheduled = {}
 local broadcasted_events = {}
 package.loaded["ui/uimanager"] = {
     show = function(_, w, refreshtype)
@@ -299,6 +309,8 @@ package.loaded["ui/uimanager"] = {
     nextTick = function(_, fn)
         next_ticks[#next_ticks + 1] = fn
     end,
+    scheduleIn = function(_, seconds, fn) scheduled[fn] = seconds end,
+    unschedule = function(_, fn) scheduled[fn] = nil end,
     broadcastEvent = function(_, ev)
         broadcasted_events[#broadcasted_events + 1] = ev
     end,
@@ -347,7 +359,12 @@ package.loaded["ui/widget/horizontalgroup"] = BaseWidget
 package.loaded["ui/widget/verticalgroup"] = BaseWidget
 package.loaded["ui/widget/horizontalspan"] = BaseWidget
 package.loaded["ui/widget/verticalspan"] = BaseWidget
-package.loaded["ui/widget/overlapgroup"] = BaseWidget
+local OverlapGroup = BaseWidget:extend{}
+function OverlapGroup:getSize()
+    local size = BaseWidget.getSize(self)
+    return { w = size.w, h = size.h }
+end
+package.loaded["ui/widget/overlapgroup"] = OverlapGroup
 package.loaded["ui/widget/textwidget"] = TextWidget
 package.loaded["ui/widget/titlebar"] = TitleBar
 package.loaded["ui/widget/imagewidget"] = ImageWidget
@@ -367,6 +384,28 @@ for _, p in ipairs({
 
 local ShiziPlugin = dofile(PLUGIN_DIR .. "/main.lua")
 ShiziPlugin.path = PLUGIN_DIR
+local Cat = require("shizi_cat")
+local FishingProgress = require("shizi_chase")
+
+local function findWidget(root, matches)
+    if matches(root) then return root end
+    for _, child in ipairs(root) do
+        local found = findWidget(child, matches)
+        if found then return found end
+    end
+end
+
+local function fishing(screen)
+    return assert(findWidget(screen, function(w) return getmetatable(w) == FishingProgress end))
+end
+
+local function tapCatButton(screen, label)
+    local button = findWidget(screen, function(w)
+        return w.onTapCatAction and findWidget(w, function(child) return child.text == label end)
+    end)
+    assert_true(button ~= nil, "visible cat button " .. label)
+    button:onTapCatAction()
+end
 
 local registered_menu = {}
 local plugin = ShiziPlugin:new{
@@ -385,6 +424,54 @@ local rect_count = 0
 local mock_bb = { paintRect = function() rect_count = rect_count + 1 end }
 plugin.home_screen:paintTo(mock_bb, 0, 0)
 assert_true(rect_count > 10, "home screen painted decorative mini-grids")
+
+-- Pet status, feeding, patting by button and by tapping the picture.
+local clock = os.time
+local now = T0
+os.time = function() return now end
+tapCatButton(plugin.home_screen, "我的小猫")
+local cat = plugin.cat_screen
+assert_true(cat and shown_widgets[#shown_widgets] == cat, "cat has its own full screen")
+assert_eq(Cat.status().fish, 1, "starter fish")
+assert_eq(Cat.status().label, "肚子饿啦", "hungry at first visit")
+tapCatButton(cat, "摸摸头")
+assert_eq(cat.expression, "happy", "pat produces a smile")
+local pat = cat.response
+local picture = findWidget(cat, function(w) return w.onTapCatAction ~= nil end)
+assert_eq(getmetatable(picture.ges_events.TapCatAction[1].range()), Geom, "picture tap needs a Geom hitbox")
+picture:onTapCatAction()
+assert_true(cat.response ~= pat, "picture tap changes the response")
+assert_eq(Cat.status().fish, 1, "petting never consumes a fish")
+tapCatButton(cat, "喂小鱼")
+assert_eq(Cat.status().fish, 0, "feeding uses one fish")
+assert_eq(Cat.status().label, "吃饱啦", "feeding fills belly")
+assert_eq(scheduled[cat.refresh_hunger], 12 * 3600, "refresh only at next hunger threshold")
+assert_eq(Cat.status(T0 - 300).full, true, "clock moving backwards cannot cause hunger")
+screen_w, screen_h = 1448, 1072
+cat:onScreenResize()
+cat:paintTo(mock_bb, 0, 0)
+screen_w, screen_h = 1072, 1448
+cat:onClose()
+assert_eq(plugin.cat_screen, nil, "close returns to home")
+assert_eq(next(scheduled), nil, "no timer survives close")
+tapCatButton(plugin.home_screen, "我的小猫")
+cat = plugin.cat_screen
+assert_eq(Cat.status().fish, 0, "reopening doesn't grant another starter fish")
+now = T0 + 12 * 3600
+local timer = cat.refresh_hunger
+assert_true(scheduled[timer] ~= nil, "reopening restores scheduled refresh")
+timer()
+assert_eq(Cat.status().label, "有点饿", "peckish after twelve hours")
+assert_eq(scheduled[timer], 12 * 3600, "timer advanced to next hunger threshold")
+now = T0 + 24 * 3600
+cat:onResume()
+assert_eq(Cat.status().label, "肚子饿啦", "resume updates hunger after a day")
+assert_eq(next(scheduled), nil, "no refresh for maximum hunger")
+tapCatButton(cat, "喂小鱼")
+assert_eq(Cat.status().fish, 0, "empty basket cannot go negative")
+assert_true(cat.response:find("鱼篓空", 1, true) ~= nil, "empty basket feedback")
+cat:onClose()
+os.time = clock
 
 -- Test landscape resize on home screen
 screen_w, screen_h = 1448, 1072
@@ -418,6 +505,7 @@ assert_eq(plugin.card_screen.session.answered_steps, 0, "cannot grade before rev
 fake_mono_ms = fake_mono_ms + 400
 plugin.card_screen:handleReveal()
 assert_eq(plugin.card_screen.revealed, true, "revealed after tapping 查看答案")
+assert_eq(fishing(plugin.card_screen).cat_x, 0, "reveal does not advance the cat")
 plugin.card_screen:paintTo(mock_bb, 0, 0)
 
 -- Rapid accidental double-tap right after reveal (<300ms) must be debounced!
@@ -429,6 +517,8 @@ assert_eq(plugin.card_screen.session.answered_steps, 0, "rapid post-reveal tap d
 fake_mono_ms = fake_mono_ms + 400
 plugin.card_screen:handleAnswer(true)
 assert_eq(plugin.card_screen.session.answered_steps, 1, "graded 1st xiezi card")
+local after_correct = fishing(plugin.card_screen)
+assert_true(after_correct.cat_x > 0, "writing success moves the cat")
 assert_eq(plugin.card_screen.revealed, false, "next card starts hidden again")
 
 -- Reveal & grade ✕ 没写对 -> schedules retry & persists only to xiezi_progress!
@@ -437,6 +527,10 @@ plugin.card_screen:handleReveal()
 fake_mono_ms = fake_mono_ms + 400
 plugin.card_screen:handleAnswer(false)
 assert_eq(plugin.card_screen.session.answered_steps, 2, "graded 2nd xiezi card as missed")
+local after_miss = fishing(plugin.card_screen)
+assert_eq(after_miss.cat_x, after_correct.cat_x, "miss plus retry keeps the cat in place")
+assert_eq(after_miss.cat_icon.file, after_correct.cat_icon.file, "no walking pose on miss")
+assert_eq(after_miss.fish_x, after_correct.fish_x, "fish stays put on miss")
 assert_eq(next(plugin.records.shizi), nil, "shizi records untouched by xiezi practice")
 assert_true(next(plugin.records.xiezi) ~= nil, "xiezi records updated")
 
@@ -490,11 +584,13 @@ assert_eq(plugin.card_screen.session.answered_steps, 0, "shizi rapid post-reveal
 fake_mono_ms = fake_mono_ms + 400
 plugin.card_screen:handleAnswer(true)
 assert_eq(plugin.card_screen.session.answered_steps, 1, "shizi graded 1st card")
+assert_true(fishing(plugin.card_screen).cat_x > 0, "reading success moves the cat")
 assert_eq(plugin.card_screen.revealed, false, "shizi next card starts hidden again")
 assert_true(next(plugin.records.shizi) ~= nil, "shizi records saved independently")
 -- Undo resets revealed=false
 plugin.card_screen:handleUndo()
 assert_eq(plugin.card_screen.session.answered_steps, 0, "shizi undo worked")
+assert_eq(fishing(plugin.card_screen).cat_x, 0, "undo takes back the step")
 assert_eq(plugin.card_screen.revealed, false, "shizi undo resets revealed=false")
 -- Re-grade cleanly
 fake_mono_ms = fake_mono_ms + 400
@@ -552,42 +648,69 @@ assert_eq(#broadcasted_events, 1, "standalone exit broadcasts Exit event")
 assert_eq(broadcasted_events[1].name, "Exit", "broadcasted event is Exit")
 assert_eq(sa_plugin.standalone_mode, false, "standalone_mode cleared")
 
--- 4e. Cat Chasing Mouse Progress Widget verification
-local CatMouse = require("shizi_chase")
-local cm_start = CatMouse:new{
-    width = 976, height = 128, done = 0, total = 20, remaining = 20,
-    step = 0, finished = false, plugin_path = PLUGIN_DIR,
-}
-local cm_mid = CatMouse:new{
-    width = 976, height = 128, done = 10, total = 20, remaining = 10,
-    step = 1, finished = false, plugin_path = PLUGIN_DIR,
-}
-local cm_near = CatMouse:new{
-    width = 976, height = 128, done = 19, total = 20, remaining = 1,
-    step = 2, finished = false, plugin_path = PLUGIN_DIR,
-}
-local cm_done = CatMouse:new{
-    width = 976, height = 128, done = 20, total = 20, remaining = 0,
-    step = 3, finished = true, plugin_path = PLUGIN_DIR,
-}
-assert_eq(cm_start.cat_x, 0, "cat starts at left edge")
-assert_true(cm_start.mouse_x > cm_start.cat_x + cm_start.cat_w, "mouse starts ahead of cat")
-assert_true(cm_mid.cat_x > cm_start.cat_x, "cat advances with progress")
-assert_true(cm_mid.mouse_x > cm_start.mouse_x, "mouse runs forward too")
-local gap_start = cm_start.mouse_x - (cm_start.cat_x + cm_start.cat_w)
-local gap_mid = cm_mid.mouse_x - (cm_mid.cat_x + cm_mid.cat_w)
-local gap_near = cm_near.mouse_x - (cm_near.cat_x + cm_near.cat_w)
-assert_true(gap_mid < gap_start, "gap narrows from start to mid")
-assert_true(gap_near < gap_mid, "gap narrows further near finish")
-assert_true(cm_done.cat_x + cm_done.cat_w >= cm_done.mouse_x, "cat catches mouse at 100%")
-assert_true(cm_start.cat_icon.file:find("shizi_cat_1.svg", 1, true) ~= nil, "even step uses cat_1")
-assert_true(cm_mid.cat_icon.file:find("shizi_cat_2.svg", 1, true) ~= nil, "odd step uses cat_2")
-assert_true(cm_near:getCaption():find("最后 1 个字", 1, true) ~= nil, "last card caption")
-assert_true(cm_done:getCaption():find("抓到小老鼠", 1, true) ~= nil, "finished caption")
-for _, w in ipairs({ cm_start, cm_mid, cm_near, cm_done }) do
-    w:paintTo(mock_bb, 48, 900)
-    w:free()
+-- 4e. End-to-end fishing, with a fixed goal and an undoable shared reward.
+now = T0 + 24 * 3600
+os.time = function() return now end
+plugin:showHome()
+local function grade(screen, known)
+    fake_mono_ms = fake_mono_ms + 400
+    screen:handleReveal()
+    fake_mono_ms = fake_mono_ms + 400
+    screen:handleAnswer(known)
+    return fishing(screen)
 end
+
+for _, mode in ipairs({ "shizi", "xiezi" }) do
+    local items = plugin:getAllItems(mode)
+    local stock = Cat.status().fish
+    plugin:launchSession(mode, "钓鱼", { items[1], items[2] }, "all_unit")
+    local screen = plugin.card_screen
+    local start = fishing(screen)
+    assert_eq(start.cat_x, 0, "cat starts at left")
+    assert_eq(start.fish_x + start.fish_w, start.width, "fish at right edge")
+    local halfway = grade(screen, true)
+    assert_true(halfway.cat_x > 0, "one correct answer advances the cat")
+    assert_true(halfway.cat_icon.file ~= start.cat_icon.file, "correct changes walking pose")
+    for i = 1, 2 do
+        local miss = grade(screen, false)
+        assert_eq(miss.cat_x, halfway.cat_x, "miss cannot move cat forward or backward")
+        assert_eq(miss.total, 2, "retries do not change fishing target")
+        assert_eq(miss.fish_x, start.fish_x, "fish stays at same x")
+        assert_eq(miss.fish_icon.file, start.fish_icon.file, "fish image is fixed")
+    end
+    local failed = grade(screen, false)
+    assert_true(failed.finished, "retry limit reached")
+    assert_eq(failed.cat_x, halfway.cat_x, "no automatic catch at summary")
+    assert_true(not failed:getCaption():find("钓到", 1, true), "no false success caption")
+    assert_eq(Cat.status().fish, stock, "no reward on unfinished catch")
+    screen:handleUndo()
+    local caught = grade(screen, true)
+    assert_eq(caught.done, 2, "retry success advances exactly once")
+    assert_eq(caught.fish_x, start.fish_x, "fish never moves, even after catch")
+    assert_true(caught.cat_x + caught.cat_w >= caught.fish_x, "rod reaches fish")
+    assert_true(caught:getCaption():find("钓到", 1, true) ~= nil, "catch caption")
+    screen:paintTo(mock_bb, 0, 0)
+    screen:onScreenResize()
+    assert_eq(Cat.status().fish, stock + 1, "one fish after catch and repaint")
+    screen:handleUndo()
+    assert_eq(fishing(screen).cat_x, halfway.cat_x, "undo retry restores cat")
+    assert_eq(Cat.status().fish, stock, "undo reverses reward")
+    grade(screen, true)
+    screen:closeScreen()
+    assert_eq(Cat.status().fish, stock + 1, "no duplicate reward after regrade")
+end
+
+tapCatButton(plugin.home_screen, "我的小猫")
+assert_eq(Cat.status().fish, 2, "reading and writing share the same basket")
+tapCatButton(plugin.cat_screen, "喂小鱼")
+now = now + 3600
+tapCatButton(plugin.cat_screen, "喂小鱼")
+assert_eq(Cat.status().fish, 1, "already full, no wasted fish")
+assert_eq(Cat.status().refresh_in, 11 * 3600, "full belly cannot extend timer")
+plugin.cat_screen:onClose()
+plugin.home_screen:closeScreen()
+assert_eq(next(scheduled), nil, "all pet callbacks removed")
+os.time = clock
 
 -- Cleanup temp files
 for _, p in ipairs({

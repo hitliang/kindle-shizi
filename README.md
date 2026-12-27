@@ -1,7 +1,7 @@
 # Kindle 二年级生字（识字 + 写字）
 
 > 一款专为小学二年级小朋友打造的 **Kindle（KOReader）离线识字与写字练习应用**。  
-> 墨水屏护眼无广告、无需联网，支持 **Kindle 主页独立图标一键直达**，内置 **艾宾浩斯记忆曲线** 与 **猫捉老鼠趣味进度条**。
+> 无需联网，支持 **Kindle 主页独立图标一键直达**。按记忆曲线复习生字，还能帮小猫钓鱼、喂小猫。
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Platform: KOReader](https://img.shields.io/badge/Platform-KOReader%20%2F%20Kindle-black.svg)
@@ -11,7 +11,7 @@
 
 ## 界面预览
 
-![界面预览](docs/images/preview_screens.png)
+![首页、识字、写字与我的小猫（模拟预览）](docs/images/preview_screens.png)
 
 <details>
 <summary>查看 Kindle 书架独立入口封面图标</summary>
@@ -47,8 +47,13 @@
 - **跨天记忆曲线**：复习间隔按 **1 天 → 2 天 → 4 天 → 7 天 → 15 天 → 30 天 → 60 天** 逐步拉长（按 20h / 44h 等日友好阈值计算，确保每天傍晚练习准时到期）。
 - **灵活复习入口**：支持 **今日强化复习**、**错字强化本**、**按第 1～8 单元练习**、**全部单元综合练习**；**长按任意单元**可单练该单元错字、查看字表记忆状态、重练全单元或单独重置该单元进度。
 
-### 5. 猫捉老鼠趣味进度条 & 儿童护眼细节
-- **猫捉老鼠进度条**：位于汉字卡片与底部按钮之间，小猫与小老鼠各配两套矢量奔跑姿态，每过一字交替奔跑，身后留下脚印与进度轨，距离越拉越近，最后一字成功抓到小老鼠！
+### 5. 小猫钓鱼和「我的小猫」
+- 识字和写字时，小猫从左边出发，鱼固定在右边。**每答对一个字，小猫往前走一步**。查看答案、答错或插入重练题时，位置保持不变。
+- 本轮每个字都答对过一次，就能钓到一条鱼。重练答对也算。撤销会退回对应的步数，撤销最后一步也会收回这条鱼。
+- 从首页进入 **「我的小猫」**，可以看小猫饿不饿。轻点小猫或「摸摸头」，它会换表情，用文字回应你。
+- 首次送一条鱼，识字和写字钓到的鱼都放在同一个鱼篓里。点 **「喂小鱼」** 可用一条鱼喂饱小猫。喂饱后 12 小时显示「有点饿」，24 小时后显示「肚子饿啦」。吃饱时再喂不会扣鱼。
+
+### 6. 墨水屏与操作细节
 - **大行距选单元**：单元列表每页 6 行、24pt 大字，大幅拓宽点击热区，适合小朋友手指点按。
 - **防误触退出确认**：一级分流页点击右上角 `×` 退出前弹出二次确认框，避免误退回系统。
 - **随时调背光**：首页设置菜单与练习页右上角菜单均内置**背光亮度调节**，直接唤起设备原生背光滑块。
@@ -103,15 +108,17 @@
 ├── shizi.koplugin/                 # KOReader 插件本体（复制到 koreader/plugins/）
 │   ├── _meta.lua                   # 插件元信息
 │   ├── main.lua                    # 主控制器（菜单、双模式流程、统计、设置、背光、独立启动）
-│   ├── shizi_home.lua              # 一级分流首页（识字 / 写字入口 + 退出确认）
+│   ├── shizi_home.lua              # 首页（识字 / 写字 / 我的小猫）
 │   ├── shizi_card.lua              # 识字全屏大字卡片界面
 │   ├── xiezi_card.lua              # 写字纸笔翻面核对界面
-│   ├── shizi_chase.lua             # 猫捉老鼠趣味进度条组件
+│   ├── shizi_chase.lua             # 两种练习共用的小猫钓鱼进度条
+│   ├── shizi_cat.lua               # 鱼篓、喂食和饥饿状态
+│   ├── shizi_cat_screen.lua        # 我的小猫界面和互动
 │   ├── shizi_srs.lua               # 艾宾浩斯记忆曲线与练习队列引擎（纯 Lua，无 UI 依赖）
 │   ├── shizi_storage.lua           # 原子写入 + .bak 备份持久化模块
 │   ├── shizi_data.lua              # 识字表字库（8 单元 460 生字 + 22 多音字，含标准拼音与无拼音组词）
 │   ├── xiezi_data.lua              # 写字表字库（8 单元 250 会写字，带拼音与挖空组词）
-│   └── icons/                      # 墨水屏高对比度 SVG 图标（✓ / ✕ / 小猫×2 / 小老鼠×2）
+│   └── icons/                      # 墨水屏高对比度 SVG 图标、小猫表情和钓鱼插画
 ├── launcher/                       # Kindle 主页独立直启脚本与封面图标（复制到 documents/）
 │   ├── ShengZi.sh
 │   └── ShengZi.sh.sdr/icon.png
@@ -120,7 +127,7 @@
 │   ├── build_xiezi_data.py         # 从写字表 PDF 生成并校验 xiezi_data.lua
 │   ├── build_launcher.py           # 重新生成 Kindle 封面图与 ShengZi.sh
 │   ├── run_tests.py                # LuaJIT 2.1 测试运行入口
-│   └── test_shizi.lua              # 6,255 项断言的离线单元测试与 KOReader Mock 冒烟测试
+│   └── test_shizi.lua              # 离线单元测试与 KOReader Mock 冒烟测试
 ├── docs/images/                    # README 界面预览图
 ├── 识字表-460个生字-无拼音-A4横向单页.pdf
 ├── 写字表-250字带拼音-A4横向单页.pdf
@@ -135,6 +142,7 @@
 学习记录保存在 Kindle 的 `koreader/settings/` 目录下（插件目录之外，覆盖升级插件不会丢失数据）：
 - 识字进度：`koreader/settings/shizi_progress.tsv`（自动备份 `.bak`）
 - 写字进度：`koreader/settings/xiezi_progress.tsv`（自动备份 `.bak`）
+- 鱼篓中的小鱼数量和上次喂食时间保存在 KOReader 的 `shizi_cat` 设置中，与两套学习进度分开保存。
 
 | 记忆阶段 | 下次复习间隔 | 触发条件 |
 | :---: | :---: | :--- |
@@ -154,7 +162,7 @@
 如果您想将字库替换成**一年级、二年级下册或其他年级的生字表**，只需按相同结构编辑 `shizi.koplugin/shizi_data.lua`、`xiezi_data.lua` 或修改 `tools/build_data.py`、`tools/build_xiezi_data.py` 重新生成即可。
 
 ### 运行离线单元测试（LuaJIT 2.1）
-无需连接 Kindle，可在电脑本地验证字库完整性、艾宾浩斯算法、存储损坏恢复及界面逻辑：
+无需连接 Kindle，可在电脑本地验证字库完整性、艾宾浩斯算法、存储损坏恢复、钓鱼进度、喂食和摸头互动。
 
 ```bash
 pip install lupa
@@ -167,7 +175,7 @@ Engine: Lua 5.1 | LuaJIT 2.1.x
 [PASS] 1. Metadata, 460+22 shizi dataset & 250 xiezi dataset verified
 [PASS] 2. Ebbinghaus SRS, retry queue, undo & summary verified
 [PASS] 3. Independent dual-mode storage & .bak recovery verified
-[PASS] 4. Full dual-mode KOReader smoke test verified (6753 assertions passed!)
+[PASS] 4. Full dual-mode KOReader smoke test verified (7009 assertions passed!)
 ```
 
 ### 重新生成字库或封面启动脚本

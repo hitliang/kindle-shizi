@@ -303,6 +303,7 @@ function Session.new(opts)
         first_try_know = 0,    -- unique chars recognized on first attempt in this session
         first_try_unknow = 0,  -- unique chars missed on first attempt in this session
         recalled_after_miss = {}, -- id -> true if missed then later recognized in this session
+        correct_count = 0,
         answered_steps = 0,
         undo_stack = {},
     }, Session)
@@ -330,6 +331,7 @@ function Session:progress()
         remaining = math.max(0, total - self.index + 1),
         first_try_know = self.first_try_know,
         first_try_unknow = self.first_try_unknow,
+        correct_count = self.correct_count,
         answered_steps = self.answered_steps,
     }
 end
@@ -374,6 +376,7 @@ function Session:answer(is_known, now)
         recalled_after_miss = shallowCopyMap(self.recalled_after_miss),
         first_try_know = self.first_try_know,
         first_try_unknow = self.first_try_unknow,
+        correct_count = self.correct_count,
         answered_steps = self.answered_steps,
     }
 
@@ -381,6 +384,10 @@ function Session:answer(is_known, now)
     local rec = ShiziSRS.recordAnswer(self.records, id, is_known, now, missed_before)
 
     self.answered_steps = self.answered_steps + 1
+    -- Only misses re-enter the queue, so each original card can score once.
+    if is_known then
+        self.correct_count = self.correct_count + 1
+    end
 
     if not card.is_retry then
         if is_known then
@@ -439,6 +446,7 @@ function Session:undo()
     self.recalled_after_miss = snap.recalled_after_miss
     self.first_try_know = snap.first_try_know
     self.first_try_unknow = snap.first_try_unknow
+    self.correct_count = snap.correct_count
     self.answered_steps = snap.answered_steps
     return true
 end
