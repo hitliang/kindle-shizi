@@ -215,11 +215,7 @@ function CatScreen:pet(action, side)
     local lines = reactions[action]
     self.turns[action] = (self.turns[action] or 0) % #lines + 1
     self.response = lines[self.turns[action]]
-    if status.tired then
-        self.response = "哈欠……我想睡觉啦！"
-    elseif action == "yarn" and status.satiety == 0 then
-        self.response = status.fish == 0 and "玩饿啦，一起去钓鱼吧！" or "玩饿啦，喂我一条鱼吧！"
-    end
+    if status.tired then self.response = "哈欠……我想睡觉啦！" end
     self:rebuild(false, action, side)
 end
 
@@ -237,7 +233,7 @@ function CatScreen:goFishing()
         self.on_practice(mode)
     end
     dialog = ButtonDialog:new{
-        title = "鱼篓空啦！这一轮每个字都答对\n就能钓到 1 条鱼，补答也算哦！",
+        title = string.format("鱼篓空啦！这一轮每个字都答对\n就能钓到 %d 条鱼，补答也算哦！", Cat.FISH_PER_ROUND),
         buttons = {
             {
                 { text = "去识字", callback = function() practice("shizi") end },
@@ -404,7 +400,7 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
     local empty_basket = status.fish == 0
     local greeting = status.sleeping and string.format("呼噜噜……约 %d 分钟后睡醒", math.ceil(status.wake_in / 60))
         or status.tired and "哈欠……点「睡觉」让我休息吧！"
-        or status.hungry and empty_basket and "喵～一起去钓条小鱼吧！"
+        or status.hungry and empty_basket and "喵～一起去钓小鱼吧！"
         or status.hungry and "喵～我想吃小鱼！"
         or status.mood < 30 and "好想你，陪我玩一会儿吧！" or "喵～来陪我玩毛球吧！"
     local btn_w = math.floor((panel_w - gap * 2) / 3)

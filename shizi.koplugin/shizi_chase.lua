@@ -6,6 +6,7 @@ local Geom = require("ui/geometry")
 local ImageWidget = require("ui/widget/imagewidget")
 local TextWidget = require("ui/widget/textwidget")
 local Widget = require("ui/widget/widget")
+local Cat = require("shizi_cat")
 
 local FishingProgress = Widget:extend{
     width = 600,
@@ -17,15 +18,15 @@ local FishingProgress = Widget:extend{
 }
 
 function FishingProgress:getCaption()
-    if self.level_notice then
-        return (self.done == self.total and "钓到鱼啦！" or "") .. self.level_notice
-    end
     if self.done == self.total then
-        return string.format("钓到一条鱼！小猫经验 +%d", self.done)
+        return string.format("钓到 %d 条鱼！", Cat.FISH_PER_ROUND)
+            .. (self.level_notice or string.format("小猫经验 +%d", self.done))
+    elseif self.level_notice then
+        return self.level_notice
     elseif self.finished then
         return string.format("小猫经验 +%d · 和它一起再练练吧！", self.done)
     elseif self.done == 0 then
-        return string.format("小猫钓鱼 · 答对一个字走一步，共 %d 步", self.total)
+        return string.format("答对一字走一步 · 共 %d 步 · 全对奖 %d 条鱼", self.total, Cat.FISH_PER_ROUND)
     end
     return string.format("答对 %d / %d 字 · 经验 +%d · 还差 %d 步", self.done, self.total, self.done, self.total - self.done)
 end

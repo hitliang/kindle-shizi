@@ -1,5 +1,5 @@
 -- Reading and writing share one pet, XP total and fish basket per reader.
-local Cat = {}
+local Cat = { FISH_PER_ROUND = 10 }
 local KEY = "shizi_cat"
 local MEAL_STEP = 6 * 3600 / 100 -- lose one point of satiety every 216 seconds
 local MOOD_STEP = 12 * 60          -- five points per hour
@@ -36,7 +36,6 @@ local function read()
     return {
         fish = math.max(0, math.floor(tonumber(saved.fish) or 1)),
         last_fed = tonumber(saved.last_fed),
-        play_cost = math.min(100, math.max(0, math.floor(tonumber(saved.play_cost) or 0))),
         mood = math.min(100, math.max(0, math.floor(tonumber(saved.mood) or 60))),
         mood_time = tonumber(saved.mood_time),
         name = cleanName(saved.name),
@@ -67,7 +66,7 @@ function Cat.practice(previous, correct, total)
     local before = levelAt(state.xp)
     state.xp = math.max(0, state.xp + correct - previous)
     local delta = (correct == total and 1 or 0) - (previous == total and 1 or 0)
-    state.fish = math.max(0, state.fish + delta)
+    state.fish = math.max(0, state.fish + delta * Cat.FISH_PER_ROUND)
     save(state)
     local after = levelAt(state.xp)
     if after > before then
@@ -89,12 +88,11 @@ local function moodAt(state, now)
     return math.max(0, state.mood - math.floor(elapsed / MOOD_STEP))
 end
 
--- Play costs are per meal. Keep the time of the next tick anchored to the
--- actual meal so that playing never resets or postpones natural digestion.
+-- Only elapsed time since feeding affects satiety, including for older saves.
 local function satietyAt(state, now)
     if not state.last_fed then return 0 end
     local steps = math.floor(math.max(0, now - state.last_fed) / MEAL_STEP)
-    local remaining = 100 - steps - state.play_cost
+    local remaining = 100 - steps
     if remaining <= 0 then return 0 end
     return remaining, state.last_fed + (steps + 1) * MEAL_STEP
 end
@@ -180,15 +178,13 @@ function Cat.play(action, now)
             break
         end
     end
-    local active = action == "yarn" or chosen
+    local active = action == "yarn" or chosen ~= nil
     if fatigue >= TIRED_AT and active then
         return false, "哈欠……让我先睡一觉吧！"
     end
-    local satiety = satietyAt(state, now)
-    if active and satiety == 0 then
+    if active and satietyAt(state, now) == 0 then
         return false, state.fish > 0 and "肚子咕咕叫，喂我一条鱼吧！" or "鱼篓空啦，点「去钓鱼」吧！"
     end
-    state.play_cost = state.play_cost + math.min(satiety, active and 10 or 1)
     state.fatigue = math.min(100, fatigue + (active and 6 or 1))
     state.sleep_start = state.fatigue == 100 and now or nil
     cheerUp(state, now, active and 10 or 4)
@@ -207,7 +203,6 @@ function Cat.feed(now)
     end
     state.fish = state.fish - 1
     state.last_fed = now
-    state.play_cost = 0
     cheerUp(state, now, 12)
     return true, "啊呜！小鱼真好吃，谢谢你！"
 end
