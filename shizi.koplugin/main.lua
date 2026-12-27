@@ -252,6 +252,7 @@ function ShiziPlugin:showCat()
     if self.cat_screen then return end
     self.cat_screen = CatScreen:new{
         plugin_path = self.path,
+        on_practice = function(mode) self:showUnitMenu(mode) end,
         on_close = function()
             self.cat_screen = nil
             self:refreshHomeScreen()

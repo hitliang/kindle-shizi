@@ -215,7 +215,11 @@ function CatScreen:pet(action, side)
     local lines = reactions[action]
     self.turns[action] = (self.turns[action] or 0) % #lines + 1
     self.response = lines[self.turns[action]]
-    if status.tired then self.response = "哈欠……我想睡觉啦！" end
+    if status.tired then
+        self.response = "哈欠……我想睡觉啦！"
+    elseif action == "yarn" and status.satiety == 0 then
+        self.response = status.fish == 0 and "玩饿啦，一起去钓鱼吧！" or "玩饿啦，喂我一条鱼吧！"
+    end
     self:rebuild(false, action, side)
 end
 
@@ -223,6 +227,26 @@ function CatScreen:feed()
     local fed, message = Cat.feed()
     self.response = message
     self:rebuild(false, fed and "eat" or nil)
+end
+
+function CatScreen:goFishing()
+    local dialog
+    local function practice(mode)
+        UIManager:close(dialog)
+        self:onClose()
+        self.on_practice(mode)
+    end
+    dialog = ButtonDialog:new{
+        title = "鱼篓空啦！这一轮每个字都答对\n就能钓到 1 条鱼，补答也算哦！",
+        buttons = {
+            {
+                { text = "去识字", callback = function() practice("shizi") end },
+                { text = "去写字", callback = function() practice("xiezi") end },
+            },
+            {{ text = "再陪陪小猫", callback = function() UIManager:close(dialog) end }},
+        },
+    }
+    UIManager:show(dialog)
 end
 
 function CatScreen:tapPicture(pos, rect)
@@ -305,10 +329,11 @@ function CatScreen:showSkills()
     for index, skill in ipairs(Cat.skills) do
         local left = skill.xp - status.xp
         local label = left > 0 and string.format("再答对 %d 字", left)
-            or status.sleeping and "睡梦中" or status.tired and "先睡觉" or "一起玩"
+            or status.sleeping and "睡梦中" or status.tired and "先睡觉"
+            or status.satiety == 0 and "先吃鱼" or "一起玩"
         buttons[#buttons+1] = {{
             text = string.format("%d 级 · %s　%s", index+1, skill.label, label),
-            enabled = left <= 0 and not status.tired and not status.sleeping,
+            enabled = left <= 0 and not status.tired and not status.sleeping and status.satiety > 0,
             callback = function()
                 close()
                 self:pet(skill.action)
@@ -365,7 +390,7 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
     local picture_h = math.min(landscape and math.floor(body_h * 0.75) or portrait_space,
         math.floor(width * (landscape and 0.33 or 0.64)))
     local idle = status.sleeping and "nap" or status.tired and "yawn"
-        or not status.full and "hungry" or status.mood < 30 and "sleepy"
+        or status.hungry and "hungry" or status.mood < 30 and "sleepy"
         or status.mood >= 85 and "happy" or "content"
     self.portrait = Portrait:new{
         plugin_path = self.plugin_path, height = picture_h,
@@ -376,10 +401,12 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
         self.portrait,
     }
     if action then UIManager:scheduleIn(0.48, self.advance_pose) end
+    local empty_basket = status.fish == 0
     local greeting = status.sleeping and string.format("呼噜噜……约 %d 分钟后睡醒", math.ceil(status.wake_in / 60))
         or status.tired and "哈欠……点「睡觉」让我休息吧！"
-        or not status.full and "喵～我想吃小鱼！" or status.mood < 30
-        and "好想你，陪我玩一会儿吧！" or "喵～来陪我玩毛球吧！"
+        or status.hungry and empty_basket and "喵～一起去钓条小鱼吧！"
+        or status.hungry and "喵～我想吃小鱼！"
+        or status.mood < 30 and "好想你，陪我玩一会儿吧！" or "喵～来陪我玩毛球吧！"
     local btn_w = math.floor((panel_w - gap * 2) / 3)
     local function actionButton(label, callback, filled)
         return button(btn_w, btn_h, text(label, landscape and 19 or 22, true), callback, filled)
@@ -390,7 +417,8 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
         HorizontalSpan:new{ width = gap },
         actionButton("玩毛球", function() self:pet("yarn") end),
         HorizontalSpan:new{ width = gap },
-        actionButton("喂小鱼", function() self:feed() end, true),
+        empty_basket and actionButton("去钓鱼", function() self:goFishing() end, true)
+            or actionButton("喂小鱼", function() self:feed() end, status.hungry),
     }
     local care = HorizontalGroup:new{
         align = "center",
@@ -405,11 +433,11 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
         align = "center",
         text(self.response or greeting, landscape and 17 or 21, true, panel_w),
         VerticalSpan:new{ width = gap },
-        meterRow("饥饿度", status.hunger, status.label, panel_w, landscape),
+        meterRow("饱食度", status.satiety, status.satiety_label, panel_w, landscape),
         VerticalSpan:new{ width = math.floor(gap * 0.6) },
         meterRow("心情", status.mood, status.mood_label, panel_w, landscape),
         VerticalSpan:new{ width = math.floor(gap * 0.6) },
-        meterRow("疲倦度", status.fatigue, status.fatigue_label, panel_w, landscape),
+        meterRow("体力", status.energy, status.energy_label, panel_w, landscape),
         VerticalSpan:new{ width = gap },
         status.sleeping and CenterContainer:new{
             dimen = Geom:new{ w = panel_w, h = btn_h },
@@ -422,7 +450,10 @@ function CatScreen:rebuild(skip_dirty, action, side, pending)
             align = "center",
             fishCount(self.plugin_path, status.fish),
             HorizontalSpan:new{ width = gap },
-            text(status.sleeping and "让它安静睡一会儿" or landscape and "点点耳朵或爪子吧"
+            text(status.sleeping and "让它安静睡一会儿"
+                or empty_basket and "识字写字都能钓鱼"
+                or status.hungry and "吃一条鱼就能吃饱"
+                or landscape and "点点耳朵或爪子吧"
                 or "试试点耳朵、爪子、尾巴或小碗", 16),
         },
     }

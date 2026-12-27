@@ -426,7 +426,9 @@ function ShiziHomeScreen:rebuild(skip_dirty)
     local tip = TextWidget:new{
         text = pet.sleeping and pet.name .. "睡着啦，答题还能攒经验！"
             or pet.tired and pet.name .. "打哈欠啦，点「我的小猫」让它睡觉吧！"
+            or pet.fish == 0 and pet.hungry and "鱼篓空啦，选识字或写字帮小猫钓鱼吧！"
             or not pet.named and "点「我的小猫」给它起个名字吧！"
+            or pet.hungry and "鱼篓里有鱼，点「我的小猫」喂" .. pet.name .. "吧！"
             or pet.next_skill and string.format("再答对 %d 个字，%s就能学会%s！",
                 pet.next_skill.xp - pet.xp, pet.name, pet.next_skill.label)
             or "钓到小鱼后，点「我的小猫」喂它吧！",

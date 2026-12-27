@@ -1,7 +1,7 @@
 -- Reading and writing share one pet, XP total and fish basket per reader.
 local Cat = {}
 local KEY = "shizi_cat"
-local HUNGER_STEP = 6 * 3600 / 100 -- one point every 216 seconds
+local MEAL_STEP = 6 * 3600 / 100 -- lose one point of satiety every 216 seconds
 local MOOD_STEP = 12 * 60          -- five points per hour
 local FEED_AT = 50
 local TIRED_AT = 80
@@ -36,6 +36,7 @@ local function read()
     return {
         fish = math.max(0, math.floor(tonumber(saved.fish) or 1)),
         last_fed = tonumber(saved.last_fed),
+        play_cost = math.min(100, math.max(0, math.floor(tonumber(saved.play_cost) or 0))),
         mood = math.min(100, math.max(0, math.floor(tonumber(saved.mood) or 60))),
         mood_time = tonumber(saved.mood_time),
         name = cleanName(saved.name),
@@ -88,9 +89,14 @@ local function moodAt(state, now)
     return math.max(0, state.mood - math.floor(elapsed / MOOD_STEP))
 end
 
-local function hungerAt(state, now)
-    if not state.last_fed then return 100 end
-    return math.min(100, math.floor(math.max(0, now - state.last_fed) / HUNGER_STEP))
+-- Play costs are per meal. Keep the time of the next tick anchored to the
+-- actual meal so that playing never resets or postpones natural digestion.
+local function satietyAt(state, now)
+    if not state.last_fed then return 0 end
+    local steps = math.floor(math.max(0, now - state.last_fed) / MEAL_STEP)
+    local remaining = 100 - steps - state.play_cost
+    if remaining <= 0 then return 0 end
+    return remaining, state.last_fed + (steps + 1) * MEAL_STEP
 end
 
 -- Keep the original sleep timestamp and starting fatigue until wake-up.
@@ -124,15 +130,11 @@ end
 function Cat.status(now)
     now = now or os.time()
     local state = read()
-    local hunger = hungerAt(state, now)
+    local satiety, next_time = satietyAt(state, now)
     local mood = moodAt(state, now)
     local fatigue, next_rest, wake_time = restAt(state, now)
     local level = levelAt(state.xp)
     -- Refresh only when a displayed percentage actually changes.
-    local next_time
-    if hunger < 100 then
-        next_time = state.last_fed + (hunger + 1) * HUNGER_STEP
-    end
     if mood > 0 and state.mood_time then
         local next_mood = state.mood_time + (state.mood - mood + 1) * MOOD_STEP
         next_time = math.min(next_time or next_mood, next_mood)
@@ -141,16 +143,15 @@ function Cat.status(now)
     return {
         name = state.name or "小猫", named = state.name ~= nil,
         xp = state.xp, level = level, next_skill = Cat.skills[level],
-        fatigue = fatigue, tired = not next_rest and fatigue >= TIRED_AT,
+        energy = 100 - fatigue, tired = not next_rest and fatigue >= TIRED_AT,
         sleeping = next_rest ~= nil,
         wake_in = wake_time and wake_time - now,
-        fatigue_label = next_rest and "睡梦中" or fatigue >= TIRED_AT and "好困呀"
+        energy_label = next_rest and "睡梦中" or fatigue >= TIRED_AT and "好困呀"
             or fatigue >= 50 and "有点累" or "有精神",
         fish = state.fish,
-        hunger = hunger,
-        full = hunger < FEED_AT,
-        label = hunger == 100 and "肚子饿啦" or hunger >= FEED_AT and "有点饿"
-            or hunger >= 20 and "还不饿" or "吃饱啦",
+        satiety = satiety, hungry = satiety <= FEED_AT,
+        satiety_label = satiety == 0 and "肚子饿啦" or satiety <= FEED_AT and "有点饿"
+            or satiety <= 80 and "还不饿" or "吃饱啦",
         mood = mood,
         mood_label = mood >= 85 and "超开心" or mood >= 60 and "很开心"
             or mood >= 30 and "想玩啦" or "想你啦",
@@ -183,6 +184,11 @@ function Cat.play(action, now)
     if fatigue >= TIRED_AT and active then
         return false, "哈欠……让我先睡一觉吧！"
     end
+    local satiety = satietyAt(state, now)
+    if active and satiety == 0 then
+        return false, state.fish > 0 and "肚子咕咕叫，喂我一条鱼吧！" or "鱼篓空啦，点「去钓鱼」吧！"
+    end
+    state.play_cost = state.play_cost + math.min(satiety, active and 10 or 1)
     state.fatigue = math.min(100, fatigue + (active and 6 or 1))
     state.sleep_start = state.fatigue == 100 and now or nil
     cheerUp(state, now, active and 10 or 4)
@@ -194,13 +200,14 @@ function Cat.feed(now)
     local state = read()
     local _, resting = restAt(state, now)
     if resting then return false, "等我睡醒再吃吧！" end
-    if hungerAt(state, now) < FEED_AT then
+    if satietyAt(state, now) > FEED_AT then
         return false, "我还不饿，留到下次吧！"
     elseif state.fish == 0 then
-        return false, "鱼篓空啦，一起去练字钓鱼吧！"
+        return false, "鱼篓空啦，识字写字都能钓鱼！"
     end
     state.fish = state.fish - 1
     state.last_fed = now
+    state.play_cost = 0
     cheerUp(state, now, 12)
     return true, "啊呜！小鱼真好吃，谢谢你！"
 end
