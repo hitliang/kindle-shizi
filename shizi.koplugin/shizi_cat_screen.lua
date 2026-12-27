@@ -1,5 +1,6 @@
 -- Full-screen cat companion and the smaller entry on the home screen.
 local Blitbuffer = require("ffi/blitbuffer")
+local ButtonDialog = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
@@ -88,15 +89,23 @@ end
 local CatScreen = InputContainer:extend{}
 
 function CatScreen.homeButton(path, width, height, callback)
+    local status = Cat.status()
     local row = HorizontalGroup:new{
         align = "center",
-        Portrait:new{ plugin_path = path, height = math.floor(height * 0.8) },
+        Portrait:new{
+            plugin_path = path, height = math.floor(height * 0.8),
+            expression = status.sleeping and "nap" or status.tired and "yawn" or "content",
+        },
         HorizontalSpan:new{ width = Screen:scaleBySize(12) },
-        text("我的小猫", 25, true),
-        HorizontalSpan:new{ width = math.floor(width * 0.09) },
-        fishCount(path, Cat.status().fish),
+        VerticalGroup:new{
+            align = "left",
+            text("我的小猫", 23, true),
+            text(string.format("%s · %d 级", status.name, status.level), 16, false, math.floor(width * 0.32)),
+        },
+        HorizontalSpan:new{ width = math.floor(width * 0.07) },
+        fishCount(path, status.fish),
     }
-    return button(width, height, row, callback)
+    return button(width, height, row, callback), status
 end
 
 local Meter = Widget:extend{}
@@ -165,15 +174,16 @@ function CatScreen:init()
     Cat.visit()
     self.turns = {}
     self.refresh_status = function()
-        self.response = nil
-        self:rebuild()
+        if not self.pending then self.response = nil end
+        self:rebuild(false, nil, nil, self.pending)
     end
     self.advance_pose = function()
         local portrait = self.portrait
         if not portrait or not portrait.action then return end
         if not portrait.second then
             portrait.second = true
-            UIManager:scheduleIn(1.2, self.advance_pose)
+            -- Keep the toy in reach until the child taps it or chooses another action.
+            if not self.pending then UIManager:scheduleIn(1.2, self.advance_pose) end
         else
             portrait.action = nil
         end
@@ -185,10 +195,27 @@ end
 
 function CatScreen:pet(action, side)
     action = action or "head"
+    local ok, message, skill = Cat.play(action)
+    if not ok then
+        self.response = message
+        self:rebuild(false, Cat.status().tired and "yawn" or nil)
+        return
+    end
+    local status = Cat.status()
+    if status.sleeping then
+        self.response = nil
+        self:rebuild()
+        return
+    end
+    if skill then
+        self.response = skill.prompt
+        self:rebuild(false, nil, nil, skill)
+        return
+    end
     local lines = reactions[action]
     self.turns[action] = (self.turns[action] or 0) % #lines + 1
     self.response = lines[self.turns[action]]
-    Cat.play(action)
+    if status.tired then self.response = "哈欠……我想睡觉啦！" end
     self:rebuild(false, action, side)
 end
 
@@ -200,11 +227,100 @@ end
 
 function CatScreen:tapPicture(pos, rect)
     local action, side = self.portrait:hitTest(rect, pos)
-    if action == "bowl" then
+    if action == "finish" and self.pending then
+        self.response = self.pending.reply
+        self:rebuild(false, self.pending.action .. "_done")
+    elseif action == "bowl" then
         self:feed()
     elseif action then
         self:pet(action, side)
     end
+end
+
+function CatScreen:toggleSleep()
+    if self.portrait.expression == "nap" then
+        Cat.wake()
+        self.response = Cat.status().tired and "哈欠……我还想再睡一会儿。" or "睡醒啦，伸个懒腰！"
+    else
+        Cat.sleep()
+        self.response = nil
+    end
+    self:rebuild()
+end
+
+function CatScreen:rename(name, dialog)
+    local ok, message = Cat.rename(name)
+    if not ok then
+        local InfoMessage = require("ui/widget/infomessage")
+        UIManager:show(InfoMessage:new{ text = message, timeout = 2 })
+        return
+    end
+    UIManager:close(dialog)
+    self.response = "以后就叫我「" .. Cat.status().name .. "」吧！"
+    self:rebuild()
+end
+
+function CatScreen:enterName()
+    local InputDialog = require("ui/widget/inputdialog")
+    local status = Cat.status()
+    local dialog
+    dialog = InputDialog:new{
+        title = "给小猫起名字（1～6 个字）",
+        input = status.named and status.name or "",
+        buttons = {{
+            { text = "取消", callback = function() UIManager:close(dialog) end },
+            { text = "保存", is_enter_default = true,
+                callback = function() self:rename(dialog:getInputText(), dialog) end },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function CatScreen:showNames()
+    local dialog
+    local function preset(name)
+        return { text = name, callback = function() self:rename(name, dialog) end }
+    end
+    dialog = ButtonDialog:new{
+        title = "给小猫起名字",
+        buttons = {
+            { preset("团团"), preset("小鱼干"), preset("奶糖") },
+            { preset("糯米"), preset("花卷"), preset("芝麻") },
+            {{ text = "自己输入", callback = function()
+                UIManager:close(dialog)
+                self:enterName()
+            end }},
+            {{ text = "取消", callback = function() UIManager:close(dialog) end }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+function CatScreen:showSkills()
+    local status = Cat.status()
+    local dialog
+    local buttons = {}
+    local function close() UIManager:close(dialog) end
+    for index, skill in ipairs(Cat.skills) do
+        local left = skill.xp - status.xp
+        local label = left > 0 and string.format("再答对 %d 字", left)
+            or status.sleeping and "睡梦中" or status.tired and "先睡觉" or "一起玩"
+        buttons[#buttons+1] = {{
+            text = string.format("%d 级 · %s　%s", index+1, skill.label, label),
+            enabled = left <= 0 and not status.tired and not status.sleeping,
+            callback = function()
+                close()
+                self:pet(skill.action)
+            end,
+        }}
+    end
+    buttons[#buttons+1] = {{ text = "返回", callback = close }}
+    dialog = ButtonDialog:new{
+        title = string.format("%s的本领 · %d 级\n识字、写字每答对一字，经验 +1", status.name, status.level),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
 end
 
 function CatScreen:stopTimers()
@@ -212,10 +328,15 @@ function CatScreen:stopTimers()
     UIManager:unschedule(self.advance_pose)
 end
 
-function CatScreen:rebuild(skip_dirty, action, side)
+function CatScreen:rebuild(skip_dirty, action, side, pending)
     self:stopTimers()
     if self[1] then self[1]:free() end
     local status = Cat.status()
+    self.pending = pending
+    if pending then action = pending.action end
+    if status.sleeping then
+        action, self.pending = nil, nil
+    end
     if status.refresh_in then
         UIManager:scheduleIn(math.max(2, status.refresh_in), self.refresh_status)
     end
@@ -223,7 +344,10 @@ function CatScreen:rebuild(skip_dirty, action, side)
     self.dimen = Geom:new{ x = 0, y = 0, w = width, h = height }
     local title = TitleBar:new{
         width = width,
-        title = "我的小猫",
+        title = string.format("%s · %d 级", status.name, status.level),
+        subtitle = status.next_skill and string.format("经验 %d / %d · 下一级学会%s",
+            status.xp, status.next_skill.xp, status.next_skill.label)
+            or string.format("经验 %d · 已学会全部本领", status.xp),
         fullscreen = true,
         align = "center",
         with_bottom_line = true,
@@ -234,11 +358,14 @@ function CatScreen:rebuild(skip_dirty, action, side)
 
     local landscape = width > height
     local body_h = height - title:getHeight()
-    local gap = math.min(Screen:scaleBySize(17), math.floor(body_h * 0.023))
+    local gap = math.min(Screen:scaleBySize(14), math.floor(body_h * 0.018))
     local panel_w = math.floor(width * (landscape and 0.48 or 0.90))
-    local picture_h = math.min(math.floor(body_h * (landscape and 0.75 or 0.49)),
+    local btn_h = math.min(Screen:scaleBySize(68), math.floor(body_h * (landscape and 0.13 or 0.085)))
+    local portrait_space = body_h - 7 * gap - 2 * btn_h - Screen:scaleBySize(158)
+    local picture_h = math.min(landscape and math.floor(body_h * 0.75) or portrait_space,
         math.floor(width * (landscape and 0.33 or 0.64)))
-    local idle = not status.full and "hungry" or status.mood < 30 and "sleepy"
+    local idle = status.sleeping and "nap" or status.tired and "yawn"
+        or not status.full and "hungry" or status.mood < 30 and "sleepy"
         or status.mood >= 85 and "happy" or "content"
     self.portrait = Portrait:new{
         plugin_path = self.plugin_path, height = picture_h,
@@ -249,12 +376,13 @@ function CatScreen:rebuild(skip_dirty, action, side)
         self.portrait,
     }
     if action then UIManager:scheduleIn(0.48, self.advance_pose) end
-    local greeting = not status.full and "喵～我想吃小鱼！" or status.mood < 30
+    local greeting = status.sleeping and string.format("呼噜噜……约 %d 分钟后睡醒", math.ceil(status.wake_in / 60))
+        or status.tired and "哈欠……点「睡觉」让我休息吧！"
+        or not status.full and "喵～我想吃小鱼！" or status.mood < 30
         and "好想你，陪我玩一会儿吧！" or "喵～来陪我玩毛球吧！"
     local btn_w = math.floor((panel_w - gap * 2) / 3)
-    local btn_h = math.min(Screen:scaleBySize(80), math.floor(body_h * (landscape and 0.16 or 0.105)))
     local function actionButton(label, callback, filled)
-        return button(btn_w, btn_h, text(label, landscape and 20 or 23, true), callback, filled)
+        return button(btn_w, btn_h, text(label, landscape and 19 or 22, true), callback, filled)
     end
     local actions = HorizontalGroup:new{
         align = "center",
@@ -264,21 +392,38 @@ function CatScreen:rebuild(skip_dirty, action, side)
         HorizontalSpan:new{ width = gap },
         actionButton("喂小鱼", function() self:feed() end, true),
     }
+    local care = HorizontalGroup:new{
+        align = "center",
+        actionButton(status.named and "改名字" or "起名字", function() self:showNames() end),
+        HorizontalSpan:new{ width = gap },
+        actionButton("新本领", function() self:showSkills() end),
+        HorizontalSpan:new{ width = gap },
+        actionButton(status.sleeping and "叫醒" or "睡觉", function() self:toggleSleep() end,
+            status.tired or status.sleeping),
+    }
     local panel = VerticalGroup:new{
         align = "center",
         text(self.response or greeting, landscape and 17 or 21, true, panel_w),
-        VerticalSpan:new{ width = gap * 2 },
+        VerticalSpan:new{ width = gap },
         meterRow("饥饿度", status.hunger, status.label, panel_w, landscape),
         VerticalSpan:new{ width = math.floor(gap * 0.6) },
         meterRow("心情", status.mood, status.mood_label, panel_w, landscape),
-        VerticalSpan:new{ width = gap * 2 },
-        actions,
+        VerticalSpan:new{ width = math.floor(gap * 0.6) },
+        meterRow("疲倦度", status.fatigue, status.fatigue_label, panel_w, landscape),
+        VerticalSpan:new{ width = gap },
+        status.sleeping and CenterContainer:new{
+            dimen = Geom:new{ w = panel_w, h = btn_h },
+            text("睡觉中，照样能答题攒经验", 17, false, panel_w),
+        } or actions,
+        VerticalSpan:new{ width = gap },
+        care,
         VerticalSpan:new{ width = gap },
         HorizontalGroup:new{
             align = "center",
             fishCount(self.plugin_path, status.fish),
             HorizontalSpan:new{ width = gap },
-            text(landscape and "点点耳朵或爪子吧" or "试试点耳朵、爪子、尾巴或小碗", 16),
+            text(status.sleeping and "让它安静睡一会儿" or landscape and "点点耳朵或爪子吧"
+                or "试试点耳朵、爪子、尾巴或小碗", 16),
         },
     }
     local body
@@ -307,7 +452,7 @@ function CatScreen:onShow()
 end
 
 function CatScreen:onScreenResize()
-    self:rebuild()
+    self:rebuild(false, nil, nil, self.pending)
     return true
 end
 

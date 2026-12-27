@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="320" viewBox="0 0 440 320">
+  <g stroke="#151515" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Woven cushion and curled tuxedo kitten -->
+    <ellipse cx="219" cy="275" rx="187" ry="24" stroke="none" fill="#ddd"/>
+    <path d="M44 222C19 189 67 167 105 181Q216 156 341 182C402 153 436 200 396 222C419 270 369 287 336 275Q190 298 92 275C44 294 9 255 44 222Z" stroke-width="7" fill="#eee"/>
+    <path d="M49 247Q218 279 391 246" fill="none" stroke-width="4" stroke-dasharray="8 11"/>
+    <path d="M161 177C190 35 375 58 383 159C393 242 296 260 186 224Z" fill="#222" stroke-width="7"/>
+    <path d="M278 85Q299 111 287 136M314 94Q333 115 321 136" stroke="#fff" stroke-width="10" fill="none"/>
+    <path d="M207 226C180 218 190 187 225 190L318 189C373 166 383 226 326 237Q257 249 207 226Z" fill="#fff" stroke-width="7"/>
+    <path d="M376 158C398 210 357 246 300 242L239 234C201 231 212 187 245 194Q343 219 338 162" fill="#222" stroke-width="7"/>
+    <path d="M259 207L254 225M288 212L286 232M320 211L323 230" stroke="#fff" stroke-width="9"/>
+    <path d="M86 139Q85 96 97 78Q100 70 112 78L150 104Q176 99 200 107L238 86Q251 79 252 99L249 151C283 207 241 237 162 233C81 226 50 182 86 139Z" stroke-width="8" fill="#fff"/>
+    <path d="M82 145L98 78L149 105Q172 101 201 108L245 89L247 153Q206 132 189 143L164 124Q145 145 129 139Q96 129 82 145Z" fill="#222" stroke-width="4"/>
+    <path d="M100 119L105 93L129 109Z M216 115L238 100L237 128Z" fill="#fff" stroke="none"/>
+    <path d="M108 161Q126 177 141 161M183 165Q201 182 217 166M142 188Q152 198 161 186Q169 198 180 189" stroke-width="6" fill="none"/>
+    <path d="M155 180H167L161 187Z" stroke-width="4"/>
+    <path d="M96 170L54 159M96 182L51 187M226 173L260 161M227 186L263 190" stroke-width="5"/>
+    <path d="M95 228C94 205 150 199 152 225C154 247 93 250 95 228Z M158 230C158 206 214 202 215 230C216 249 159 251 158 230Z" fill="#fff" stroke-width="6"/>
+    <path d="M109 228V236M121 229V239M173 231V240M184 230V241" stroke-width="4"/>
+    <path d="M146 62H163L146 79H163M182 39H206L182 62H206M229 15H261L229 47H261" fill="none" stroke-width="6"/>
+    <path d="M337 18Q325 54 365 60C313 89 289 27 337 18Z" fill="#fff" stroke-width="5"/>
+    <path d="M68 34V58M56 46H80M391 89V109M381 99H401" stroke-width="5"/>
+  </g>
+</svg>

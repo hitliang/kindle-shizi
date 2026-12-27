@@ -434,7 +434,7 @@ function ShiziPlugin:launchSession(mode, title, items, queue_mode, source_items)
     }
 
     local CardClass = MODE_META[mode].card_screen
-    local fish_awarded = false
+    local credited = 0
     local card_screen
     card_screen = CardClass:new{
         session = session,
@@ -442,12 +442,8 @@ function ShiziPlugin:launchSession(mode, title, items, queue_mode, source_items)
         prefs = self.prefs,
         on_save = function()
             self:saveProgress(mode)
-            -- Also called after undo. A redraw or re-grading cannot duplicate a catch.
-            local caught = session.correct_count == session.initial_total
-            if caught ~= fish_awarded then
-                Cat.changeFish(caught and 1 or -1)
-                fish_awarded = caught
-            end
+            card_screen.level_notice = Cat.practice(credited, session.correct_count, session.initial_total)
+            credited = session.correct_count
         end,
         on_close = function()
             if self.card_screen == card_screen then

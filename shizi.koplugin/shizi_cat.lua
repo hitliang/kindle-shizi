@@ -1,9 +1,34 @@
--- One pet per reader. Both practice modes contribute to the same fish basket.
+-- Reading and writing share one pet, XP total and fish basket per reader.
 local Cat = {}
 local KEY = "shizi_cat"
 local HUNGER_STEP = 6 * 3600 / 100 -- one point every 216 seconds
 local MOOD_STEP = 12 * 60          -- five points per hour
 local FEED_AT = 50
+local TIRED_AT = 80
+local NAP_STEP = 30 -- seconds to recover ten points, even outside the plugin
+
+-- The next skill's threshold is also the next level's starting XP.
+Cat.skills = {
+    { xp = 10, action = "butterfly", label = "追蝴蝶", prompt = "快点蝴蝶，帮我捉住它！", reply = "它停在我的鼻尖上啦！" },
+    { xp = 40, action = "hide", label = "躲猫猫", prompt = "我藏好啦！点纸箱找找我。", reply = "喵！被你发现啦！" },
+    { xp = 100, action = "flower", label = "送花", prompt = "送你一朵花，点花朵收下吧！", reply = "花开啦！谢谢你陪我长大。" },
+    { xp = 200, action = "magic", label = "变魔术", prompt = "点一下魔术帽，猜猜里面有谁？", reply = "变！一只小白兔！" },
+}
+
+local function levelAt(xp)
+    for level, skill in ipairs(Cat.skills) do
+        if xp < skill.xp then return level end
+    end
+    return #Cat.skills + 1
+end
+
+local function cleanName(name)
+    if type(name) ~= "string" then return end
+    name = name:gsub("　", " "):match("^%s*(.-)%s*$")
+    -- LuaJIT strings are bytes. Count UTF-8 leading bytes, not bytes per name.
+    local _, count = name:gsub("[^\128-\191]", "")
+    if count >= 1 and count <= 6 and not name:find("%c") then return name end
+end
 
 local function read()
     local saved = G_reader_settings:readSetting(KEY)
@@ -13,11 +38,40 @@ local function read()
         last_fed = tonumber(saved.last_fed),
         mood = math.min(100, math.max(0, math.floor(tonumber(saved.mood) or 60))),
         mood_time = tonumber(saved.mood_time),
+        name = cleanName(saved.name),
+        xp = math.max(0, math.floor(tonumber(saved.xp) or 0)),
+        fatigue = math.min(100, math.max(0, math.floor(tonumber(saved.fatigue) or 0))),
+        sleep_start = tonumber(saved.sleep_start),
     }
 end
 
 local function save(state)
     G_reader_settings:saveSetting(KEY, state)
+end
+
+function Cat.rename(name)
+    name = cleanName(name)
+    if not name then return false, "请起一个 1～6 个字的名字。" end
+    local state = read()
+    state.name = name
+    save(state)
+    return true
+end
+
+-- Compare the credited count with the session after grading OR undo.
+-- XP and fish are one settings write. A redraw cannot award either twice.
+function Cat.practice(previous, correct, total)
+    if previous == correct then return end
+    local state = read()
+    local before = levelAt(state.xp)
+    state.xp = math.max(0, state.xp + correct - previous)
+    local delta = (correct == total and 1 or 0) - (previous == total and 1 or 0)
+    state.fish = math.max(0, state.fish + delta)
+    save(state)
+    local after = levelAt(state.xp)
+    if after > before then
+        return string.format("%s升到 %d 级，学会了%s！", state.name or "小猫", after, Cat.skills[after-1].label)
+    end
 end
 
 -- Anchor the mood clock on first visit, including for pre-existing pets.
@@ -39,11 +93,41 @@ local function hungerAt(state, now)
     return math.min(100, math.floor(math.max(0, now - state.last_fed) / HUNGER_STEP))
 end
 
+-- Keep the original sleep timestamp and starting fatigue until wake-up.
+-- Reading status, renaming or earning XP must never apply recovery twice.
+local function restAt(state, now)
+    if not state.sleep_start then return state.fatigue end
+    local steps = math.floor(math.max(0, now - state.sleep_start) / NAP_STEP)
+    local needed = math.max(1, math.ceil(state.fatigue / 10))
+    if steps >= needed then return 0 end
+    return math.max(0, state.fatigue - steps * 10),
+        state.sleep_start + (steps + 1) * NAP_STEP, state.sleep_start + needed * NAP_STEP
+end
+
+function Cat.sleep(now)
+    now = now or os.time()
+    local state = read()
+    local fatigue, resting = restAt(state, now)
+    if resting then return false end
+    state.fatigue, state.sleep_start = fatigue, now
+    save(state)
+    return true
+end
+
+function Cat.wake(now)
+    local state = read()
+    state.fatigue = restAt(state, now or os.time())
+    state.sleep_start = nil
+    save(state)
+end
+
 function Cat.status(now)
     now = now or os.time()
     local state = read()
     local hunger = hungerAt(state, now)
     local mood = moodAt(state, now)
+    local fatigue, next_rest, wake_time = restAt(state, now)
+    local level = levelAt(state.xp)
     -- Refresh only when a displayed percentage actually changes.
     local next_time
     if hunger < 100 then
@@ -53,7 +137,15 @@ function Cat.status(now)
         local next_mood = state.mood_time + (state.mood - mood + 1) * MOOD_STEP
         next_time = math.min(next_time or next_mood, next_mood)
     end
+    if next_rest then next_time = math.min(next_time or next_rest, next_rest) end
     return {
+        name = state.name or "小猫", named = state.name ~= nil,
+        xp = state.xp, level = level, next_skill = Cat.skills[level],
+        fatigue = fatigue, tired = not next_rest and fatigue >= TIRED_AT,
+        sleeping = next_rest ~= nil,
+        wake_in = wake_time and wake_time - now,
+        fatigue_label = next_rest and "睡梦中" or fatigue >= TIRED_AT and "好困呀"
+            or fatigue >= 50 and "有点累" or "有精神",
         fish = state.fish,
         hunger = hunger,
         full = hunger < FEED_AT,
@@ -66,12 +158,6 @@ function Cat.status(now)
     }
 end
 
-function Cat.changeFish(delta)
-    local state = read()
-    state.fish = math.max(0, state.fish + delta)
-    save(state)
-end
-
 local function cheerUp(state, now, points)
     state.mood = math.min(100, moodAt(state, now) + points)
     state.mood_time = now
@@ -79,13 +165,35 @@ local function cheerUp(state, now, points)
 end
 
 function Cat.play(action, now)
+    now = now or os.time()
     local state = read()
-    cheerUp(state, now or os.time(), action == "yarn" and 10 or 4)
+    local fatigue, resting = restAt(state, now)
+    if resting then return false, "嘘，小猫正在睡觉。" end
+    local chosen
+    for _, skill in ipairs(Cat.skills) do
+        if action == skill.action then
+            if state.xp < skill.xp then
+                return false, string.format("再答对 %d 个字就能学会%s！", skill.xp - state.xp, skill.label)
+            end
+            chosen = skill
+            break
+        end
+    end
+    local active = action == "yarn" or chosen
+    if fatigue >= TIRED_AT and active then
+        return false, "哈欠……让我先睡一觉吧！"
+    end
+    state.fatigue = math.min(100, fatigue + (active and 6 or 1))
+    state.sleep_start = state.fatigue == 100 and now or nil
+    cheerUp(state, now, active and 10 or 4)
+    return true, nil, chosen
 end
 
 function Cat.feed(now)
     now = now or os.time()
     local state = read()
+    local _, resting = restAt(state, now)
+    if resting then return false, "等我睡醒再吃吧！" end
     if hungerAt(state, now) < FEED_AT then
         return false, "我还不饿，留到下次吧！"
     elseif state.fish == 0 then

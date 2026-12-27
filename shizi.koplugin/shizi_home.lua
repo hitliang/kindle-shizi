@@ -239,6 +239,7 @@ local ShiziHomeScreen = InputContainer:extend{
 function ShiziHomeScreen:init()
     self.covers_fullscreen = true
     self.stop_events_propagation = true
+    self.refresh_after_nap = function() self:refresh() end
     if Device:hasKeys() then
         self.key_events = {
             Close = { { Device.input.group.Back } },
@@ -261,6 +262,14 @@ end
 
 function ShiziHomeScreen:refresh()
     self:rebuild(false)
+end
+
+function ShiziHomeScreen:onSuspend()
+    UIManager:unschedule(self.refresh_after_nap)
+end
+
+function ShiziHomeScreen:onResume()
+    if self.showing_nap then self:refresh() end
 end
 
 local function formatModeStats(s, compact)
@@ -409,8 +418,18 @@ function ShiziHomeScreen:rebuild(skip_dirty)
         }
     end
 
+    local cat_button, pet = CatScreen.homeButton(self.plugin_path, content_w, cat_h, self.on_open_cat)
+    -- The home thumbnail only changes once during a nap, when the cat wakes.
+    UIManager:unschedule(self.refresh_after_nap)
+    self.showing_nap = pet.sleeping
+    if pet.sleeping then UIManager:scheduleIn(pet.wake_in, self.refresh_after_nap) end
     local tip = TextWidget:new{
-        text = "钓到小鱼后，点「我的小猫」喂它吧！",
+        text = pet.sleeping and pet.name .. "睡着啦，答题还能攒经验！"
+            or pet.tired and pet.name .. "打哈欠啦，点「我的小猫」让它睡觉吧！"
+            or not pet.named and "点「我的小猫」给它起个名字吧！"
+            or pet.next_skill and string.format("再答对 %d 个字，%s就能学会%s！",
+                pet.next_skill.xp - pet.xp, pet.name, pet.next_skill.label)
+            or "钓到小鱼后，点「我的小猫」喂它吧！",
         face = Font:getFace("xx_smallinfofont", 16),
         fgcolor = Blitbuffer.COLOR_DARK_GRAY,
         max_width = content_w,
@@ -422,7 +441,7 @@ function ShiziHomeScreen:rebuild(skip_dirty)
             align = "center",
             cards_container,
             VerticalSpan:new{ width = gap },
-            CatScreen.homeButton(self.plugin_path, content_w, cat_h, self.on_open_cat),
+            cat_button,
             VerticalSpan:new{ width = gap },
             tip,
         },
@@ -479,6 +498,7 @@ function ShiziHomeScreen:onClose()
 end
 
 function ShiziHomeScreen:onCloseWidget()
+    UIManager:unschedule(self.refresh_after_nap)
     if self[1] then
         self[1]:free()
         self[1] = nil

@@ -695,6 +695,7 @@ function XieziCardScreen:rebuild(refresh_mode, skip_dirty)
             width = content_w,
             height = fishing_h,
             done = p.correct_count,
+            level_notice = self.level_notice,
             total = p.initial_total,
             finished = self.session:isFinished(),
             plugin_path = self.plugin_path,

@@ -17,14 +17,17 @@ local FishingProgress = Widget:extend{
 }
 
 function FishingProgress:getCaption()
+    if self.level_notice then
+        return (self.done == self.total and "钓到鱼啦！" or "") .. self.level_notice
+    end
     if self.done == self.total then
-        return "钓到一条鱼！回首页就能喂小猫啦"
+        return string.format("钓到一条鱼！小猫经验 +%d", self.done)
     elseif self.finished then
-        return string.format("小猫走了 %d 步，和它一起再练练吧！", self.done)
+        return string.format("小猫经验 +%d · 和它一起再练练吧！", self.done)
     elseif self.done == 0 then
         return string.format("小猫钓鱼 · 答对一个字走一步，共 %d 步", self.total)
     end
-    return string.format("答对 %d / %d 字 · 再走 %d 步就钓到鱼啦", self.done, self.total, self.total - self.done)
+    return string.format("答对 %d / %d 字 · 经验 +%d · 还差 %d 步", self.done, self.total, self.done, self.total - self.done)
 end
 
 function FishingProgress:init()

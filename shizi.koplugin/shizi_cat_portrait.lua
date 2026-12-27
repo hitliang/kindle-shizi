@@ -21,6 +21,12 @@ function Portrait:hitTest(rect, pos)
     local y = (pos.y - rect.y) * 320 / rect.h
     local side = x < 217 and -1 or 1
     local pose = self:pose()
+    if self.expression == "nap" then return end
+    local target = pose.target
+    if target and x >= target.x - 10 and x <= target.x + target.w + 10
+        and y >= target.y - 10 and y <= target.y + target.h + 10 then
+        return "finish"
+    end
     if pose.ball and (x - pose.ball.x - 52)^2 + (y - pose.ball.y - 52)^2 <= 55^2 then
         return "yarn", pose.wave
     end
@@ -68,7 +74,7 @@ function Portrait:pose()
     local action, side, second = self.action, self.side or 1, self.second
     local dx, dy, bell = 0, 0, 0
     local face, wave = self.expression, nil
-    local tail_up, ball = false, nil
+    local tail_up, ball, target = false, nil, nil
 
     if action == "head" then
         dy, face = second and -5 or 10, "happy"
@@ -96,16 +102,42 @@ function Portrait:pose()
         ball = wave < 0 and { x = 27, y = 125 } or { x = 294, y = 85 }
     elseif action == "eat" then
         dy, face = second and -4 or 10, second and "lick" or "happy"
+    elseif action == "yawn" then
+        dy, face = second and -7 or 5, second and "yawn" or "sleepy"
+    elseif action == "butterfly" then
+        dx, wave, face = second and 8 or -8, second and 1 or -1, "content"
+        target = { icon = "butterfly", x = second and 341 or 9, y = second and 72 or 91, w = 88, h = 81 }
+    elseif action == "butterfly_done" then
+        dy, face, tail_up = -5, "happy", true
+    elseif action == "hide" then
+        dy, face = second and 32 or 18, "wink_right"
+        target = { icon = "box", x = 59, y = second and 124 or 144, w = 320, h = 172 }
+    elseif action == "hide_done" then
+        dy, wave, face = second and -7 or 7, 0, "happy"
+    elseif action == "flower" then
+        dx, wave, face = 6, -1, "wink_left"
+        target = { icon = "flower", x = second and 28 or 14, y = second and 64 or 87, w = 125, h = 185 }
+    elseif action == "flower_done" then
+        dy, face = second and 7 or -4, "happy"
+    elseif action == "magic" then
+        dx, wave, face = 10, 1, second and "wink_right" or "content"
+        target = { icon = "hat", x = 270, y = second and 191 or 179, w = 162, h = 111 }
+    elseif action == "magic_done" then
+        dx, wave, face = -8, -1, "happy"
     end
 
     return {
         dx = dx, dy = dy, face = face, wave = wave, bell = bell,
-        tail_up = tail_up, ball = ball, paw_y = second and 155 or 174,
+        tail_up = tail_up, ball = ball, paw_y = second and 155 or 174, target = target,
     }
 end
 
 function Portrait:paintTo(bb, x, y)
     local function draw(...) self:part(bb, x, y, ...) end
+    if self.expression == "nap" then
+        draw("nap", 0, 0, 440, 320)
+        return
+    end
     local pose = self:pose()
     local action, side, second = self.action, self.side or 1, self.second
     local dx, dy, face = pose.dx, pose.dy, pose.face
@@ -124,7 +156,17 @@ function Portrait:paintTo(bb, x, y)
             draw("paw", s < 0 and 139 or 226, 216, 74, 78)
         end
     end
-    if pose.ball then
+    if pose.target then
+        local t = pose.target
+        draw(t.icon, t.x, t.y, t.w, t.h)
+    elseif action == "butterfly_done" then
+        draw("butterfly", 186, second and 69 or 46, 62, 57)
+    elseif action == "flower_done" then
+        draw("flower", 160, second and 133 or 146, 116, 172)
+    elseif action == "magic_done" then
+        draw("rabbit", 286, second and 66 or 124, 128, 159)
+        draw("hat", 270, 191, 162, 111)
+    elseif pose.ball then
         draw("yarn", pose.ball.x, pose.ball.y, 120, 110)
     elseif action == "eat" and not second then
         draw("fish", 171, 135, 90, 60)
