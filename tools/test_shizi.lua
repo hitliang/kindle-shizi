@@ -77,7 +77,7 @@ print("[PASS] 1. Metadata, 460+22 shizi dataset & 250 xiezi dataset verified")
 -- 2. Spaced Repetition (Ebbinghaus Memory Curve) Tests
 -- ============================================================
 local ShiziSRS = require("shizi_srs")
-local T0 = 1765000000
+local T0 = os.time{year=2025, month=12, day=6, hour=8, min=0, sec=0}
 
 local recs = {}
 local r1 = ShiziSRS.recordAnswer(recs, "c_蝌", true, T0, false)
@@ -432,7 +432,8 @@ assert_true(rect_count > 10, "home screen painted decorative mini-grids")
 -- Pet state, gesture coordinates and short e-ink animations.
 local clock = os.time
 local now = T0
-os.time = function() return now end
+local function testClock(t) return t and clock(t) or now end
+os.time = testClock
 do
     -- Older saves have no mood data. A visit must preserve both the last meal and stock.
     reader_settings.shizi_cat = { fish = 4, last_fed = T0 - 5400 }
@@ -450,11 +451,26 @@ do
     assert_eq(Cat.status().xp, 1, "earn XP with the fish")
     assert_eq(Cat.status().fish, 14, "a one-card round also earns ten fish")
     assert_eq(Cat.status(T0 + 3600).mood, 55, "winning fish preserves mood and clock")
-    assert_eq(Cat.status(T0 + 5399).hungry, false, "not ready for next meal just before 3h")
-    assert_eq(Cat.feed(T0 + 5399), false, "no premature feeding")
-    assert_true(Cat.feed(T0 + 5400), "can feed at exactly 3h")
+    assert_eq(Cat.status(T0 + 5399).hungry, false, "not hungry just before 3h")
+    assert_true(Cat.feed(T0 + 5400), "can feed at 50%")
+    assert_eq(Cat.status(T0 + 5400).satiety, 75, "partial meal adds 25 points")
     assert_eq(Cat.status(T0 + 5400).fish, 13, "one meal uses one fish")
     assert_eq(Cat.status(T0 + 5400).mood, 65, "meal boosts current mood by 12")
+    for _, start in ipairs({ 0, 1, 24, 25, 50, 60, 74, 75, 76, 90, 99, 100 }) do
+        reader_settings.shizi_cat = { fish = 4, last_fed = T0, plays_since_meal = 100-start }
+        assert_eq(Cat.feed(), start < 100, "only full belly blocks feeding")
+        local after = math.min(100, start+25)
+        assert_eq(Cat.status().satiety, after, "feed at " .. start .. "%")
+        assert_eq(Cat.status().fish, start < 100 and 3 or 4, "no wasted fish at 100%")
+        assert_eq(Cat.status(T0 + 216).satiety, after-1, "digestion from partial meal")
+    end
+    reader_settings.shizi_cat = { fish = 5 }
+    for i = 1, 4 do
+        assert_true(Cat.feed(), "consecutive meals")
+        assert_eq(Cat.status().satiety, i*25, "quarter increments from empty")
+    end
+    assert_eq(Cat.feed(), false, "already full")
+    assert_eq(Cat.status().fish, 1, "no extra fish consumed")
 
     -- Do not treat the old variable cost as a count of one-point interactions.
     reader_settings.shizi_cat = { fish = 2, last_fed = T0, xp = 9, fatigue = 30, play_cost = 65 }
@@ -467,8 +483,6 @@ do
         assert_eq(Cat.status().satiety, 100 - i, "each yarn game costs one satiety point")
         assert_eq(Cat.status().energy, 70 - i * 6, "yarn costs six energy")
     end
-    assert_eq(Cat.feed(), false, "still full after five games")
-    assert_eq(Cat.status().fish, 2, "early feeding spends no fish")
     assert_eq(reader_settings.shizi_cat.play_cost, nil, "retired cost omitted on save")
     assert_eq(Cat.status(T0+215).refresh_in, 1, "play preserves original hunger clock")
     assert_eq(Cat.status(T0+216).satiety, 94, "digestion and play costs add up")
@@ -476,19 +490,18 @@ do
     Cat.practice(0, 1, 2)
     assert_eq(Cat.status().satiety, 95, "renaming and earning XP preserve play count")
     now = T0 + 44 * 216
-    assert_eq(Cat.status().satiety, 51, "still above the feed threshold")
-    assert_eq(Cat.feed(), false, "early feeding preserves the play count")
-    assert_true(Cat.play("head"), "pat cat to reach the feed threshold")
+    assert_eq(Cat.status().satiety, 51, "still above the hunger threshold")
+    assert_true(Cat.play("head"), "pat cat to reach the hunger threshold")
     assert_eq(Cat.status().satiety, 50, "one touch spends one satiety point")
     assert_eq(Cat.status().energy, 39, "petting spends one energy")
-    assert_true(Cat.feed(), "can feed earlier after playing")
-    assert_eq(Cat.status().satiety, 100, "meal fills belly")
+    assert_true(Cat.feed(), "can feed after playing")
+    assert_eq(Cat.status().satiety, 75, "meal restores 25 after playing")
     assert_eq(Cat.status().energy, 39, "eating does not reset energy")
     assert_eq(Cat.status().fish, 1, "one meal spends exactly one fish")
-    assert_eq(Cat.status(now+216).satiety, 99, "next meal has a fresh clock")
+    assert_eq(Cat.status(now+216).satiety, 74, "next meal has a fresh clock")
     Cat.sleep()
     assert_eq(Cat.play("head"), false, "no interaction while sleeping")
-    assert_eq(Cat.status(now+210).satiety, 100, "sleep leaves satiety on its own clock")
+    assert_eq(Cat.status(now+210).satiety, 75, "sleep leaves satiety on its own clock")
     assert_eq(Cat.status(now+210).energy, 100, "sleep restores energy")
     now = T0
     reader_settings.shizi_cat = nil
@@ -516,10 +529,11 @@ do
     assert_true(cat.response:find("喂我", 1, true), "hungry kitten asks for its starter fish")
     assert_eq(Cat.status().energy, 100, "no energy spent when hungry")
     tapCatButton(cat, "喂小鱼")
-    checkMeter("饱食度", 100)
+    checkMeter("饱食度", 25)
     assert_true(hasText("去钓鱼"), "practice shortcut replaces empty basket feeding")
     -- Simulate an existing basket with exactly one fish left.
     reader_settings.shizi_cat.fish = 1
+    reader_settings.shizi_cat.meal_satiety = 100
     cat.refresh_status()
     local function dialog() return shown_widgets[#shown_widgets] end
     tapCatButton(cat, "起名字")
@@ -635,19 +649,19 @@ do
     advance()
     assert_true(cat.portrait.images.lick ~= nil, "licking after meal")
     assert_eq(Cat.status().fish, 0, "feeding uses one fish")
-    assert_eq(Cat.status().satiety_label, "吃饱啦", "feeding fills belly")
-    checkMeter("饱食度", 100)
+    assert_eq(Cat.status().satiety_label, "有点饿", "one fish adds 25 to 19")
+    checkMeter("饱食度", 44)
     assert_eq(scheduled[cat.refresh_status], 216, "time to next percentage point")
     cat:onSuspend()
     assert_eq(next(scheduled), nil, "suspend cancels both timers")
     now = meal_time + 216
     cat:onResume()
-    checkMeter("饱食度", 99)
+    checkMeter("饱食度", 43)
     assert_eq(cat.portrait.action, nil, "resume stops animation")
     screen_w, screen_h = 1072, 1448
     cat:onClose()
     assert_eq(plugin.cat_screen, nil, "close returns to home")
-    assert_eq(next(scheduled), nil, "no timer survives close")
+    assert_eq(scheduled[cat.refresh_status], nil, "cat screen timer stops on close")
     tapCatButton(plugin.home_screen, "我的小猫")
     cat = plugin.cat_screen
     assert_eq(Cat.status().fish, 0, "reopening doesn't grant another starter fish")
@@ -657,7 +671,7 @@ do
     now = meal_time + 3 * 3600
     assert_true(scheduled[cat.refresh_status] ~= nil, "reopening restores scheduled refresh")
     cat.refresh_status()
-    assert_true(hasText("50%") and hasText("有点饿"), "peckish after three hours")
+    assert_true(hasText("0%") and hasText("肚子饿啦"), "partial meal digested after three hours")
     checkMeter("心情", 82)
     now = meal_time + 6 * 3600
     cat:onResume()
@@ -667,7 +681,7 @@ do
     now = T0 + 24 * 3600
     cat:onResume()
     assert_eq(Cat.status().mood, 0, "mood cannot go negative")
-    assert_eq(next(scheduled), nil, "no timer with both gauges at limits")
+    assert_eq(scheduled[cat.refresh_status], 13*3600, "bedtime still scheduled with gauges at limits")
     tapAt(90, 270)
     assert_eq(Cat.status().fish, 0, "empty basket cannot go negative")
     assert_true(cat.response:find("鱼篓空", 1, true) ~= nil, "empty basket feedback")
@@ -695,8 +709,9 @@ do
     end
     -- Legacy XP unlocks all eligible new games. Test both sides of every threshold.
     local saved_pet = reader_settings.shizi_cat
-    local thresholds = { 10, 40, 100, 200, 260, 340, 440, 560, 700, 880, 1100, 1350, 1650, 2000 }
-    local steps = { 1, 1, 1, 1, 3, 1, 3, 2, 2, 3, 2, 2, 2, 2 }
+    local thresholds = { 10, 40, 100, 200, 260, 340, 440, 560, 700, 880, 1100, 1350, 1650, 2000,
+        2350, 2700, 3050, 3400, 3750, 4150, 4550, 4950, 5350, 5750, 6200, 6650, 7100, 7550, 8000 }
+    local steps = { 1, 1, 1, 1, 3, 1, 3, 2, 2, 3, 2, 2, 2, 2, 3, 3, 3, 2, 2, 3, 2, 2, 2, 3, 3, 2, 2, 3, 3 }
     assert_eq(#Cat.skills, #thresholds, "one new game per level")
     for i, threshold in ipairs(thresholds) do
         local skill = Cat.skills[i]
@@ -708,7 +723,7 @@ do
         tapCatButton(cat, "新本领")
         if row == 1 and page > 1 then navigation()[3].callback() end
         assert_eq(navigation()[1].enabled, page > 1, "previous page availability")
-        assert_eq(navigation()[3].enabled, page < 4, "next page availability")
+        assert_eq(navigation()[3].enabled, page < 8, "next page availability")
         assert_eq(dialog().buttons[row][1].enabled, false, "locked button")
         assert_true(dialog().buttons[row][1].text:find("再答对 1 字", 1, true), "distance to unlock")
         navigation()[2].callback()
@@ -717,10 +732,10 @@ do
         assert_eq(Cat.status().level, i+1, "at threshold")
         assert_eq(Cat.status().next_skill, Cat.skills[i+1], "next skill or nil at max level")
         tapCatButton(cat, "新本领")
-        assert_true(dialog().title:find(page .. "/4 页", 1, true), "opens on newest unlock")
+        assert_true(dialog().title:find(page .. "/8 页", 1, true), "opens on newest unlock")
         if page > 1 then
             navigation()[1].callback()
-            assert_true(dialog().title:find((page-1) .. "/4 页", 1, true), "navigate back to older games")
+            assert_true(dialog().title:find((page-1) .. "/8 页", 1, true), "navigate back to older games")
             navigation()[3].callback()
         end
         local button = dialog().buttons[row][1]
@@ -830,6 +845,34 @@ do
     checkMeter("饱食度", 92)
     checkMeter("体力", 52)
 
+    reader_settings.shizi_cat = { name = "小雪", xp = 8000, fish = 5, last_fed = now }
+    for turn, tree in ipairs({ "apple_tree", "blossom_tree" }) do
+        cat:pet("tree")
+        for i, icon in ipairs({ "spade", "sapling", "can" }) do
+            advance()
+            assert_true(cat.portrait.images[icon], "tree tool visible: " .. icon)
+            tapTarget(i)
+        end
+        advance()
+        assert_true(cat.portrait.images[tree], "different trees on replay")
+        checkMeter("饱食度", 100-turn)
+        checkMeter("体力", 100-6*turn)
+    end
+    for i, image in ipairs({ "fish", "star", "tulip" }) do
+        cat:pet("paint")
+        tapTarget(1)
+        tapTarget(i+1)
+        advance()
+        assert_true(cat.portrait.images[image], "painting follows child's choice")
+    end
+    for _, word in ipairs({ "forest", "bright", "rest" }) do
+        cat:pet("word")
+        tapTarget(2)
+        tapTarget(1)
+        advance()
+        assert_true(cat.portrait.images["word_" .. word], "word cards can be tapped in either order")
+    end
+
     -- A round that spends the last point of satiety can still be completed in any order.
     reader_settings.shizi_cat = { xp = 260, last_fed = now, plays_since_meal = 99 }
     cat:pet("bubbles")
@@ -845,7 +888,7 @@ do
     checkMeter("体力", 94)
 
     -- Fatigue, sleep and wake use wall time, including while the plugin is closed.
-    reader_settings.shizi_cat = { xp = 2005, fish = 3, fatigue = 79, last_fed = now }
+    reader_settings.shizi_cat = { xp = 8005, fish = 3, fatigue = 79, last_fed = now }
     tapCatButton(cat, "摸摸头")
     assert_true(Cat.status().tired, "tired at 20 energy")
     checkMeter("体力", 20)
@@ -873,7 +916,7 @@ do
     cat.refresh_status()
     checkMeter("体力", 30)
     Cat.practice(0, 1, 1)
-    assert_eq(Cat.status().xp, 2006, "XP still grows when sleeping at max level")
+    assert_eq(Cat.status().xp, 8006, "XP still grows when sleeping at max level")
     assert_eq(Cat.status().fish, 13, "catch ten fish while sleeping")
     assert_eq(Cat.status().energy, 30, "saving XP cannot double recovery")
     now = now + 30
@@ -894,17 +937,112 @@ do
     now = now + 300
     home:onResume()
     assert_eq(home.showing_nap, false, "home updates after sleeping while suspended")
-    assert_eq(next(scheduled), nil, "no home timer after waking up")
+    assert_eq(scheduled[home.refresh_after_nap], Cat.status().change_in, "next bedtime scheduled")
     tapCatButton(plugin.home_screen, "我的小猫")
     cat = plugin.cat_screen
     assert_eq(Cat.status().energy, 100, "fully rested while closed")
     assert_true(not Cat.status().sleeping and hasText("睡觉"), "automatically awake")
     tapCatButton(cat, "玩毛球")
     assert_eq(Cat.status().energy, 94, "play uses restored energy after sleep")
+    -- Use local civil time and cross both midnight and the end of the year.
+    local daytime = now
+    local bedtime = clock{year=2025, month=12, day=31, hour=21, min=0, sec=0}
+    local morning = clock{year=2026, month=1, day=1, hour=7, min=0, sec=0}
+    now = bedtime-1
+    reader_settings.shizi_cat = { xp=2400, fish=5, fatigue=34, last_fed=now, name="团团" }
+    cat:onClose()
+    assert_eq(scheduled[home.refresh_after_nap], 1, "home refreshes at 21:00")
+    tapCatButton(home, "我的小猫")
+    cat = plugin.cat_screen
+    cat:pet("tree")
+    assert_true(cat.game and not Cat.status().night, "before 21:00 can play")
+    assert_eq(scheduled[cat.refresh_status], 1, "bedtime preempts normal refresh")
+    now = bedtime
+    cat.refresh_status()
+    assert_eq(cat.game, nil, "bedtime ends active round")
+    assert_true(hasText("起床") and not hasText("叫醒"), "night wake button")
+    assert_true(Cat.status().sleeping and Cat.status().night, "night begins at 21:00")
+    assert_eq(Cat.status().wake_in, morning-bedtime, "next wake at 07:00")
+    assert_eq(Cat.status().energy, 60, "no immediate energy bonus")
+    assert_eq(Cat.status(now+30).energy, 70, "recovery during scheduled sleep")
+    assert_eq(Cat.play("head"), false, "asleep at night")
+    assert_eq(Cat.feed(), false, "no meals during sleep")
+    assert_eq(Cat.status().fish, 5, "sleep does not waste food")
+    now = bedtime+120
+    cat.refresh_status()
+    assert_eq(Cat.status().energy, 100, "energy is full")
+    assert_true(Cat.status().sleeping, "full energy does not end night")
+    Cat.practice(0, 1, 1)
+    assert_eq(Cat.status().xp, 2401, "nighttime practice still earns XP")
+    assert_eq(Cat.status().fish, 15, "nighttime practice still earns fish")
+    now = clock{year=2025, month=12, day=31, hour=23, min=59, sec=32}
+    local visit = now
+    tapCatButton(cat, "起床")
+    assert_true(hasText("睡觉") and not Cat.status().sleeping, "awake during night visit")
+    assert_eq(Cat.status().change_in, 60, "one minute visit")
+    assert_true(Cat.feed(), "can feed during night visit")
+    cat:pet("tree")
+    tapTarget(1)
+    now = visit+20
+    cat:onSuspend()
+    now = visit+32
+    cat:onResume()
+    assert_eq(Cat.status().change_in, 28, "midnight and resume do not extend visit")
+    assert_true(cat.game and cat.game.step == 1, "stay in round during temporary visit")
+    assert_eq(Cat.wake(), false, "cannot extend active visit")
+    cat:onClose()
+    assert_eq(scheduled[home.refresh_after_nap], 28, "home tracks remaining visit")
+    now = visit+59
+    tapCatButton(home, "我的小猫")
+    cat = plugin.cat_screen
+    assert_eq(scheduled[cat.refresh_status], 1, "last awake second on reopening")
+    now = visit+60
+    cat.refresh_status()
+    assert_true(Cat.status().sleeping and hasText("起床"), "back asleep at exactly one minute")
+    assert_eq(Cat.status().energy, 94, "awake minute gives no energy")
+    assert_eq(Cat.status(now+29).energy, 94, "night rest resumes after visit")
+    assert_eq(Cat.status(now+30).energy, 100, "recovers after 30 seconds asleep")
+    tapCatButton(cat, "起床")
+    assert_eq(Cat.status().change_in, 60, "new visit has its own full minute")
+    now = now+60
+    cat.refresh_status()
+    assert_true(Cat.status().sleeping, "repeat visit also ends")
+    now = morning-1
+    cat.refresh_status()
+    assert_eq(scheduled[cat.refresh_status], 1, "last sleeping second")
+    now = morning
+    cat.refresh_status()
+    assert_true(hasText("睡觉") and not Cat.status().sleeping and not Cat.status().night, "07:00 wake-up")
+    assert_eq(Cat.status().energy, 100, "fully rested by morning")
+    -- A visit or a deliberate return to bed shortly before dawn never extends bedtime.
+    now = morning-20
+    cat.refresh_status()
+    tapCatButton(cat, "起床")
+    assert_eq(Cat.status().change_in, 20, "07:00 overrides visit deadline")
+    tapCatButton(cat, "喂小鱼")
+    tapCatButton(cat, "玩毛球")
+    assert_eq(Cat.status().energy, 94, "last-minute play costs energy")
+    now = morning+42
+    cat.refresh_status()
+    assert_true(not Cat.status().sleeping, "no return to sleep after 07:00")
+    assert_eq(Cat.status().energy, 94, "no sleep credit while awake at dawn")
+    assert_eq(Cat.status(morning+86400).energy, 100, "recovers next night even with plugin closed")
+    now = bedtime-5
+    reader_settings.shizi_cat = { xp=2350, fatigue=90, last_fed=now }
+    Cat.sleep()
+    now = bedtime+290
+    cat.refresh_status()
+    assert_true(Cat.status().sleeping and hasText("起床"), "day nap becomes full night")
+    tapCatButton(cat, "起床")
+    tapCatButton(cat, "睡觉")
+    assert_true(Cat.status().sleeping and hasText("起床"), "can end a visit early")
+    now = daytime
     reader_settings.shizi_cat = saved_pet
+    cat.refresh_status()
     tapCatButton(cat, "摸摸头")
     cat:onClose()
-    assert_eq(next(scheduled), nil, "closing during play cancels every timer")
+    assert_eq(scheduled[cat.advance_pose], nil, "closing during play cancels pose timer")
+    assert_eq(scheduled[cat.refresh_status], nil, "closing during play cancels status timer")
 end
 os.time = clock
 
@@ -1078,7 +1216,7 @@ assert_eq(sa_plugin.standalone_mode, false, "standalone_mode cleared")
 
 -- 4e. End-to-end fishing, with a fixed goal and an undoable shared reward.
 now = T0 + 24 * 3600
-os.time = function() return now end
+os.time = testClock
 plugin:showHome()
 local function grade(screen, known)
     fake_mono_ms = fake_mono_ms + 400
@@ -1147,8 +1285,8 @@ assert_eq(Cat.status().level, 2, "level unlocked by combined practice")
 tapCatButton(plugin.cat_screen, "喂小鱼")
 now = now + 3600
 tapCatButton(plugin.cat_screen, "喂小鱼")
-assert_eq(Cat.status().fish, 19, "already full, no wasted fish")
-assert_eq(Cat.status().satiety, 84, "full belly cannot extend timer")
+assert_eq(Cat.status().fish, 18, "one fish per feeding")
+assert_eq(Cat.status().satiety, 34, "two fish less one hour of digestion")
 plugin.cat_screen:onClose()
 
 -- 4f. Play, reach zero satiety, earn ten fish via each shortcut, then feed one.
@@ -1187,10 +1325,10 @@ for i, mode in ipairs({ "shizi", "xiezi" }) do
     assert_eq(Cat.status().fish, 10, "earn ten fish on the selected route")
     assert_eq(Cat.status().satiety, 0, "practicing does not feed the cat")
     tapCatButton(plugin.cat_screen, "喂小鱼")
-    assert_eq(Cat.status().satiety, 100, "earned fish fills meter")
+    assert_eq(Cat.status().satiety, 25, "earned fish adds a quarter")
     assert_eq(Cat.status().fish, 9, "feeding uses one of the ten earned fish")
     tapCatButton(plugin.cat_screen, "玩毛球")
-    assert_eq(Cat.status().satiety, 99, "play count resets after feeding")
+    assert_eq(Cat.status().satiety, 24, "play count resets after feeding")
     assert_eq(Cat.status().energy, 28, "play resumes after feeding")
     plugin.cat_screen:onClose()
 end

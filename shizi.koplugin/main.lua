@@ -204,6 +204,7 @@ function ShiziPlugin:showHome()
 
     local home
     home = ShiziHomeScreen:new{
+        is_covered = function() return self.cat_screen or self.unit_menu end,
         prefs = self.prefs,
         plugin_path = self.path,
         standalone_mode = self.standalone_mode,
@@ -250,6 +251,7 @@ end
 
 function ShiziPlugin:showCat()
     if self.cat_screen then return end
+    if self.home_screen then self.home_screen:stopPetTimer() end
     self.cat_screen = CatScreen:new{
         plugin_path = self.path,
         on_practice = function(mode) self:showUnitMenu(mode) end,
@@ -352,6 +354,7 @@ function ShiziPlugin:showUnitMenu(mode)
         return
     end
 
+    if self.home_screen then self.home_screen:stopPetTimer() end
     local meta = MODE_META[mode]
     local menu
     menu = Menu:new{

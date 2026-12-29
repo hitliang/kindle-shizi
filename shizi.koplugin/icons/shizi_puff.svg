@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="129" height="129" viewBox="0 0 129 129">
+  <g stroke="#151515" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="#fff">
+    <g transform="rotate(0 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(22.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(45 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(67.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(90 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(112.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(135 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(157.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(180 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(202.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(225 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(247.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(270 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(292.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(315 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g>
+    <g transform="rotate(337.5 64 64)"><path d="M64 64V14M54 9Q63 24 74 9M64 16V5" fill="none" stroke-width="3" stroke="#151515"/></g><circle cx="64" cy="64" r="13" fill="#222" stroke-width="4" stroke="#151515"/>
+  </g>
+</svg>

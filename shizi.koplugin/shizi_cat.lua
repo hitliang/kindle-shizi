@@ -3,7 +3,8 @@ local Cat = { FISH_PER_ROUND = 10 }
 local KEY = "shizi_cat"
 local MEAL_STEP = 6 * 3600 / 100 -- lose one point of satiety every 216 seconds
 local MOOD_STEP = 12 * 60          -- five points per hour
-local FEED_AT = 50
+local HUNGRY_AT = 50
+local FISH_POINTS = 25
 local TIRED_AT = 80
 local NAP_STEP = 30 -- seconds to recover ten points, even outside the plugin
 
@@ -23,6 +24,21 @@ Cat.skills = {
     { xp = 1350, action = "snow", label = "堆雪人", prompt = "点雪球，一起堆个雪人吧！", reply = "雪人也想和你击掌！" },
     { xp = 1650, action = "treasure", label = "开宝箱", prompt = "找找小钥匙，点一下试试！", reply = "宝箱里藏着一顶王冠！" },
     { xp = 2000, action = "rocket", label = "月球旅行", prompt = "点火箭，带我飞向月亮吧！", reply = "从月亮上给你送个飞吻！" },
+    { xp = 2350, action = "tree", label = "种树", prompt = "点小铲子，一起挖个树坑吧！", reply = "小树长大啦，结了好多苹果！" },
+    { xp = 2700, action = "pick", label = "采蘑菇", prompt = "把三个蘑菇都捡进篮子吧！", reply = "装满一篮子啦！" },
+    { xp = 3050, action = "blocks", label = "搭积木", prompt = "点长方形积木，搭个底座吧！", reply = "积木塔比我还高呢！" },
+    { xp = 3400, action = "bird", label = "喂小鸟", prompt = "点小米，撒在地上吧！", reply = "啾啾！小鸟带朋友来啦！" },
+    { xp = 3750, action = "balloon", label = "热气球", prompt = "点吊篮，带我去看云朵吧！", reply = "哇！山顶都在脚下啦！" },
+    { xp = 4150, action = "cake", label = "做蛋糕", prompt = "点奶油，给蛋糕穿件白衣裳！", reply = "分你一块樱桃蛋糕！" },
+    { xp = 4550, action = "breeze", label = "吹蒲公英", prompt = "点蒲公英，和我一起吹口气！", reply = "小伞飞走了，明年再见！" },
+    { xp = 4950, action = "paint", label = "小画家", prompt = "点画笔，选个图案一起画！", reply = "画好啦！送给你！" },
+    { xp = 5350, action = "boat", label = "划小船", prompt = "点小船，我们出发吧！", reply = "靠岸啦！岛上有棵大树！" },
+    { xp = 5750, action = "trail", label = "寻脚印", prompt = "点小脚印，看看是谁走过？", reply = "找到啦！是小白兔！" },
+    { xp = 6200, action = "house", label = "盖小屋", prompt = "点小锤子，一起盖间小屋吧！", reply = "小屋盖好啦，请进！" },
+    { xp = 6650, action = "sea", label = "海底探险", prompt = "点泡泡，跟我一起潜水吧！", reply = "贝壳里有一颗小珍珠！" },
+    { xp = 7100, action = "word", label = "拼汉字", prompt = "点两张字卡，拼出一个新字！", reply = "两个木，拼成林！" },
+    { xp = 7550, action = "fireworks", label = "看烟花", prompt = "点亮夜空里的三颗星星！", reply = "一朵、两朵、三朵烟花！" },
+    { xp = 8000, action = "party", label = "森林派对", prompt = "点彩旗，布置我们的派对吧！", reply = "大家都来庆祝啦，谢谢你！" },
 }
 
 local function levelAt(xp)
@@ -46,6 +62,7 @@ local function read()
     return {
         fish = math.max(0, math.floor(tonumber(saved.fish) or 1)),
         last_fed = tonumber(saved.last_fed),
+        meal_satiety = math.min(100, math.max(0, math.floor(tonumber(saved.meal_satiety) or 100))),
         plays_since_meal = math.min(100, math.max(0, math.floor(tonumber(saved.plays_since_meal) or 0))),
         mood = math.min(100, math.max(0, math.floor(tonumber(saved.mood) or 60))),
         mood_time = tonumber(saved.mood_time),
@@ -53,6 +70,8 @@ local function read()
         xp = math.max(0, math.floor(tonumber(saved.xp) or 0)),
         fatigue = math.min(100, math.max(0, math.floor(tonumber(saved.fatigue) or 0))),
         sleep_start = tonumber(saved.sleep_start),
+        fatigue_at = tonumber(saved.fatigue_at) or tonumber(saved.sleep_start),
+        awake_until = tonumber(saved.awake_until),
         skill_turns = type(saved.skill_turns) == "table" and saved.skill_turns or {},
     }
 end
@@ -86,11 +105,13 @@ function Cat.practice(previous, correct, total)
     end
 end
 
--- Anchor the mood clock on first visit, including for pre-existing pets.
+-- Anchor clocks once for pets saved before the daily routine was added.
 function Cat.visit(now)
     local state = read()
-    if not state.mood_time then
-        state.mood_time = now or os.time()
+    if not state.mood_time or not state.fatigue_at then
+        now = now or os.time()
+        state.mood_time = state.mood_time or now
+        state.fatigue_at = state.fatigue_at or now
         save(state)
     end
 end
@@ -104,20 +125,60 @@ end
 local function satietyAt(state, now)
     if not state.last_fed then return 0 end
     local steps = math.floor(math.max(0, now - state.last_fed) / MEAL_STEP)
-    local remaining = 100 - steps - state.plays_since_meal
+    local remaining = state.meal_satiety - steps - state.plays_since_meal
     if remaining <= 0 then return 0 end
     return remaining, state.last_fed + (steps + 1) * MEAL_STEP
 end
 
--- Keep the original sleep timestamp and starting fatigue until wake-up.
--- Reading status, renaming or earning XP must never apply recovery twice.
+-- Local civil times, including nights that cross a month or a DST change.
+local function schedule(now)
+    local d = os.date("*t", now)
+    local night = d.hour >= 21 or d.hour < 7
+    if d.hour >= 21 then d.day = d.day + 1 end
+    d.hour, d.min, d.sec, d.isdst = night and 7 or 21, 0, 0, nil
+    return night, os.time(d)
+end
+
+-- Recompute from the last energy change. Time spent awake or in the
+-- one-minute visit does not count as rest. A full night always refills energy.
+local function recovery(state, now)
+    if state.fatigue == 0 then return 0 end
+    local anchor = state.fatigue_at or now
+    local night, boundary = schedule(anchor)
+    local start = state.sleep_start or (night and (state.awake_until or anchor) or boundary)
+    local steps = 0
+    if night and now >= boundary then
+        steps = math.floor(math.max(0, boundary - start) / NAP_STEP)
+        -- A visit just before 07:00 may leave some fatigue for the day.
+        local _, next_bed = schedule(boundary)
+        start = next_bed
+    end
+    if now < start then return math.max(0, state.fatigue - steps * 10) end
+    local elapsed = math.floor((now - start) / NAP_STEP)
+    local fatigue = math.max(0, state.fatigue - (steps + elapsed) * 10)
+    return fatigue, fatigue > 0 and start + (elapsed + 1) * NAP_STEP or nil
+end
+
 local function restAt(state, now)
-    if not state.sleep_start then return state.fatigue end
-    local steps = math.floor(math.max(0, now - state.sleep_start) / NAP_STEP)
-    local needed = math.max(1, math.ceil(state.fatigue / 10))
-    if steps >= needed then return 0 end
-    return math.max(0, state.fatigue - steps * 10),
-        state.sleep_start + (steps + 1) * NAP_STEP, state.sleep_start + needed * NAP_STEP
+    local night, change = schedule(now)
+    local fatigue, next_step = recovery(state, now)
+    local sleeping = false
+    if night then
+        if state.awake_until and now >= state.awake_until - 60 and now < state.awake_until then
+            change = math.min(change, state.awake_until)
+        else
+            sleeping = true
+        end
+    elseif state.sleep_start then
+        local until_time = state.sleep_start + math.max(1, math.ceil(state.fatigue / 10)) * NAP_STEP
+        local started_at_night = schedule(state.sleep_start)
+        if not started_at_night and now < until_time then
+            sleeping = true
+            change = math.min(change, until_time)
+        end
+    end
+    local refresh = sleeping and next_step and math.min(next_step, change) or change
+    return fatigue, sleeping, night, change, refresh
 end
 
 function Cat.sleep(now)
@@ -125,16 +186,20 @@ function Cat.sleep(now)
     local state = read()
     local fatigue, resting = restAt(state, now)
     if resting then return false end
-    state.fatigue, state.sleep_start = fatigue, now
+    state.fatigue, state.fatigue_at, state.sleep_start, state.awake_until = fatigue, now, now, nil
     save(state)
     return true
 end
 
 function Cat.wake(now)
+    now = now or os.time()
     local state = read()
-    state.fatigue = restAt(state, now or os.time())
-    state.sleep_start = nil
+    local fatigue, sleeping, night = restAt(state, now)
+    if not sleeping then return false end
+    state.fatigue, state.fatigue_at, state.sleep_start = fatigue, now, nil
+    state.awake_until = night and now + 60 or nil
     save(state)
+    return true
 end
 
 function Cat.status(now)
@@ -142,26 +207,26 @@ function Cat.status(now)
     local state = read()
     local satiety, next_time = satietyAt(state, now)
     local mood = moodAt(state, now)
-    local fatigue, next_rest, wake_time = restAt(state, now)
+    local fatigue, sleeping, night, change, refresh = restAt(state, now)
     local level = levelAt(state.xp)
     -- Refresh only when a displayed percentage actually changes.
     if mood > 0 and state.mood_time then
         local next_mood = state.mood_time + (state.mood - mood + 1) * MOOD_STEP
         next_time = math.min(next_time or next_mood, next_mood)
     end
-    if next_rest then next_time = math.min(next_time or next_rest, next_rest) end
+    next_time = math.min(next_time or refresh, refresh)
     return {
         name = state.name or "小猫", named = state.name ~= nil,
         xp = state.xp, level = level, next_skill = Cat.skills[level],
-        energy = 100 - fatigue, tired = not next_rest and fatigue >= TIRED_AT,
-        sleeping = next_rest ~= nil,
-        wake_in = wake_time and wake_time - now,
-        energy_label = next_rest and "睡梦中" or fatigue >= TIRED_AT and "好困呀"
+        energy = 100 - fatigue, tired = not sleeping and fatigue >= TIRED_AT,
+        sleeping = sleeping, night = night, change_in = change - now,
+        wake_in = sleeping and change - now or nil,
+        energy_label = sleeping and "睡梦中" or fatigue >= TIRED_AT and "好困呀"
             or fatigue >= 50 and "有点累" or "有精神",
         fish = state.fish,
-        satiety = satiety, hungry = satiety <= FEED_AT,
-        satiety_label = satiety == 0 and "肚子饿啦" or satiety <= FEED_AT and "有点饿"
-            or satiety <= 80 and "还不饿" or "吃饱啦",
+        satiety = satiety, hungry = satiety <= HUNGRY_AT,
+        satiety_label = satiety == 0 and "肚子饿啦" or satiety <= HUNGRY_AT and "有点饿"
+            or satiety < 100 and "还不饿" or "吃饱啦",
         mood = mood,
         mood_label = mood >= 85 and "超开心" or mood >= 60 and "很开心"
             or mood >= 30 and "想玩啦" or "想你啦",
@@ -178,7 +243,7 @@ end
 function Cat.play(action, now)
     now = now or os.time()
     local state = read()
-    local fatigue, resting = restAt(state, now)
+    local fatigue, resting, night = restAt(state, now)
     if resting then return false, "嘘，小猫正在睡觉。" end
     local chosen
     for _, skill in ipairs(Cat.skills) do
@@ -206,7 +271,9 @@ function Cat.play(action, now)
         state.skill_turns[action] = turn
     end
     state.fatigue = math.min(100, fatigue + (active and 6 or 1))
-    state.sleep_start = state.fatigue == 100 and now or nil
+    state.fatigue_at = now
+    if not night then state.awake_until = nil end
+    state.sleep_start = not night and state.fatigue == 100 and now or nil
     cheerUp(state, now, active and 10 or 4)
     return true, nil, chosen, turn
 end
@@ -216,16 +283,19 @@ function Cat.feed(now)
     local state = read()
     local _, resting = restAt(state, now)
     if resting then return false, "等我睡醒再吃吧！" end
-    if satietyAt(state, now) > FEED_AT then
-        return false, "我还不饿，留到下次吧！"
+    local current = satietyAt(state, now)
+    if current == 100 then
+        return false, "已经吃饱啦，留到下次吧！"
     elseif state.fish == 0 then
         return false, "鱼篓空啦，识字写字都能钓鱼！"
     end
     state.fish = state.fish - 1
     state.last_fed = now
+    state.meal_satiety = math.min(100, current + FISH_POINTS)
     state.plays_since_meal = 0
     cheerUp(state, now, 12)
-    return true, "啊呜！小鱼真好吃，谢谢你！"
+    return true, state.meal_satiety == 100 and "啊呜！吃饱啦，谢谢你！"
+        or string.format("啊呜！饱食度加了 %d 点！", FISH_POINTS)
 end
 
 return Cat

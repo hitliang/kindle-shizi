@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="320" viewBox="0 0 440 320">
+  <g stroke="#151515" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="#fff">
+    <path d="M5 41Q32 19 70 38T145 38T220 38T295 38T370 38T436 38V303H5Z" fill="#eee" stroke-width="3" stroke="#aaa"/><path d="M20 84Q53 62 83 76M307 67H344M154 94H180M83 228H132" fill="none" stroke-width="4" stroke="#aaa"/><circle cx="62" cy="55" r="10" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="119" cy="84" r="6" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="176" cy="113" r="10" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="233" cy="142" r="6" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="290" cy="171" r="10" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="347" cy="200" r="6" fill="white" stroke-width="3" stroke="#999"/>
+    <circle cx="404" cy="64" r="10" fill="white" stroke-width="3" stroke="#999"/><path d="M384 286Q367 247 379 225Q390 186 405 173Q390 216 393 237L427 219Q410 247 408 286ZM26 277Q9 248 19 199Q32 249 40 242L56 213Q58 246 44 280Z" fill="#aaa" stroke-width="3" stroke="#666"/><path d="M5 275Q49 243 170 275Q331 300 435 256V312H5Z" fill="#fafafa" stroke-width="3" stroke="#aaa"/><path d="M37 296H78M222 286H239M344 292H381" fill="none" stroke-width="4" stroke="#999"/>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="145" height="145" viewBox="0 0 145 145">
+  <g stroke="#151515" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="#fff">
+    <g transform="rotate(0.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(45.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(90.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(135.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(180.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(225.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(270.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g>
+    <g transform="rotate(315.00 72 72)"><path d="M72 52Q50 13 72 16Q94 14 72 52Z" fill="#ddd" stroke-width="5" stroke="#fff"/><circle cx="72" cy="8" r="4" fill="#fff" stroke-width="0" stroke="#151515"/></g><circle cx="72" cy="72" r="11" fill="#fff" stroke-width="0" stroke="#151515"/>
+  </g>
+</svg>

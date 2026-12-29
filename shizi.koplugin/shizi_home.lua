@@ -264,12 +264,16 @@ function ShiziHomeScreen:refresh()
     self:rebuild(false)
 end
 
-function ShiziHomeScreen:onSuspend()
+function ShiziHomeScreen:stopPetTimer()
     UIManager:unschedule(self.refresh_after_nap)
 end
 
+function ShiziHomeScreen:onSuspend()
+    self:stopPetTimer()
+end
+
 function ShiziHomeScreen:onResume()
-    if self.showing_nap then self:refresh() end
+    self:refresh()
 end
 
 local function formatModeStats(s, compact)
@@ -419,12 +423,15 @@ function ShiziHomeScreen:rebuild(skip_dirty)
     end
 
     local cat_button, pet = CatScreen.homeButton(self.plugin_path, content_w, cat_h, self.on_open_cat)
-    -- The home thumbnail only changes once during a nap, when the cat wakes.
-    UIManager:unschedule(self.refresh_after_nap)
+    -- Only refresh the thumbnail at bedtime, wake-up or the end of a night visit.
+    self:stopPetTimer()
     self.showing_nap = pet.sleeping
-    if pet.sleeping then UIManager:scheduleIn(pet.wake_in, self.refresh_after_nap) end
+    if not self.is_covered or not self.is_covered() then
+        UIManager:scheduleIn(pet.change_in, self.refresh_after_nap)
+    end
     local tip = TextWidget:new{
-        text = pet.sleeping and pet.name .. "睡着啦，答题还能攒经验！"
+        text = pet.sleeping and pet.night and pet.name .. "睡着啦，早上 7 点起床！"
+            or pet.sleeping and pet.name .. "睡着啦，答题还能攒经验！"
             or pet.tired and pet.name .. "打哈欠啦，点「我的小猫」让它睡觉吧！"
             or pet.fish == 0 and pet.hungry and "鱼篓空啦，选识字或写字帮小猫钓鱼吧！"
             or not pet.named and "点「我的小猫」给它起个名字吧！"
@@ -500,7 +507,7 @@ function ShiziHomeScreen:onClose()
 end
 
 function ShiziHomeScreen:onCloseWidget()
-    UIManager:unschedule(self.refresh_after_nap)
+    self:stopPetTimer()
     if self[1] then
         self[1]:free()
         self[1] = nil

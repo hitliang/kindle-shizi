@@ -90,6 +90,7 @@ end
 local CatScreen = InputContainer:extend{}
 
 function CatScreen.homeButton(path, width, height, callback)
+    Cat.visit()
     local status = Cat.status()
     local row = HorizontalGroup:new{
         align = "center",
@@ -268,7 +269,9 @@ end
 function CatScreen:toggleSleep()
     if self.portrait.expression == "nap" then
         Cat.wake()
-        self.response = Cat.status().tired and "哈欠……我还想再睡一会儿。" or "睡醒啦，伸个懒腰！"
+        local status = Cat.status()
+        self.response = status.night and "起来陪你一分钟，等会儿再睡！"
+            or status.tired and "哈欠……我还想再睡一会儿。" or "睡醒啦，伸个懒腰！"
     else
         Cat.sleep()
         self.response = nil
@@ -376,14 +379,14 @@ function CatScreen:rebuild(skip_dirty, action, side, game)
     if self[1] then self[1]:free() end
     local status = Cat.status()
     if status.sleeping then
-        action, game = nil, nil
+        action, game, self.response = nil, nil, nil
     elseif game then
         action = game.action .. (game.done and "_done" or "")
         self.response = game.message
     end
     self.game = game
     if status.refresh_in then
-        UIManager:scheduleIn(math.max(2, status.refresh_in), self.refresh_status)
+        UIManager:scheduleIn(math.max(1, status.refresh_in), self.refresh_status)
     end
     local width, height = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = width, h = height }
@@ -422,7 +425,9 @@ function CatScreen:rebuild(skip_dirty, action, side, game)
     }
     if action then UIManager:scheduleIn(0.48, self.advance_pose) end
     local empty_basket = status.fish == 0
-    local greeting = status.sleeping and string.format("呼噜噜……约 %d 分钟后睡醒", math.ceil(status.wake_in / 60))
+    local greeting = status.sleeping and status.night and "晚安，早上 7 点见！"
+        or status.sleeping and string.format("呼噜噜……约 %d 分钟后睡醒", math.ceil(status.wake_in / 60))
+        or status.night and "我起来陪你一会儿！"
         or status.tired and "哈欠……点「睡觉」让我休息吧！"
         or status.hungry and empty_basket and "喵～一起去钓小鱼吧！"
         or status.hungry and "喵～我想吃小鱼！"
@@ -457,7 +462,7 @@ function CatScreen:rebuild(skip_dirty, action, side, game)
         HorizontalSpan:new{ width = gap },
         actionButton("新本领", function() self:showSkills() end),
         HorizontalSpan:new{ width = gap },
-        actionButton(status.sleeping and "叫醒" or "睡觉", function() self:toggleSleep() end,
+        actionButton(status.sleeping and (status.night and "起床" or "叫醒") or "睡觉", function() self:toggleSleep() end,
             status.tired or status.sleeping),
     }
     local panel = VerticalGroup:new{
@@ -481,10 +486,12 @@ function CatScreen:rebuild(skip_dirty, action, side, game)
             align = "center",
             fishCount(self.plugin_path, status.fish),
             HorizontalSpan:new{ width = gap },
-            text(status.sleeping and "让它安静睡一会儿"
+            text(status.night and status.sleeping and "点起床，陪你一分钟"
+                or status.night and "夜里只醒一分钟"
+                or status.sleeping and "让它安静睡一会儿"
                 or game and not game.done and "点画面里的道具继续"
                 or empty_basket and "识字写字都能钓鱼"
-                or status.hungry and "吃一条鱼就能吃饱"
+                or status.satiety < 100 and (status.satiety >= 75 and "再喂一条就吃饱啦" or "一条鱼加 25 点饱食度")
                 or landscape and "点点耳朵或爪子吧"
                 or "试试点耳朵、爪子、尾巴或小碗", 16),
         },
